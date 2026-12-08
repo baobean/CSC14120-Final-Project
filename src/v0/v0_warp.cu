@@ -9,7 +9,7 @@
 #include <cmath>
 #include <cstdio>
 
-#include "v0.h"
+#include "v0.cuh"
 
 // Maps (x, y) with H and divides by w. Returns false if w is ~0 (point at infinity).
 static bool map_point(const double h[9], double x, double y, double& ox, double& oy) {

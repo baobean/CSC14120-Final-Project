@@ -94,9 +94,12 @@ struct StageTimes {
 struct PipelineOptions {
     const char* debug_dir = nullptr;   // nullptr = do not write debug images
     bool verbose = false;              // print keypoint / match / inlier counts
+    dim3 describe_block_size, match_block_size;
 };
 
 // Clamp v to [lo, hi]. Used for clamp-to-edge borders in all filters.
 inline int clampi(int v, int lo, int hi) {
     return v < lo ? lo : (v > hi ? hi : v);
 }
+
+

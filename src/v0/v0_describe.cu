@@ -11,8 +11,8 @@
 #include <algorithm>
 #include <cstring>
 #include <vector>
-#include "v0.h"
-#include "helper/brief_pattern.h"
+#include "v0.cuh"
+#include "helper/brief_pattern.cuh"
 
 void v0_describe(const ImageF& blurred, const std::vector<Keypoint>& kps,
                  std::vector<Keypoint>& kept, std::vector<Descriptor>& desc) {

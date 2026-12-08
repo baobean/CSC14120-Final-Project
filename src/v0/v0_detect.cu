@@ -7,7 +7,7 @@
  */
 #include <algorithm>
 
-#include "v0.h"
+#include "v0.cuh"
 
 // Sobel kernels (x grows right, y grows down):
 //        [-1 0 1]          [-1 -2 -1]

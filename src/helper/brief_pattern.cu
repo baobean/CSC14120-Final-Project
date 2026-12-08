@@ -5,7 +5,7 @@
  *  - BRIEF descriptor: https://gilscvblog.com/2013/09/19/a-tutorial-on-binary-descriptors-part-2-the-brief-descriptor/
  * 
  */
-#include "brief_pattern.h"
+#include "brief_pattern.cuh"
 
 static bool in(BriefPair* arr, int x, int y){
     for (int i = 0; i < BRIEF_BITS;i++){

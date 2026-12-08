@@ -10,7 +10,7 @@
 #include <cstdlib>
 #include <vector>
 #include <utility>
-#include "v0.h"
+#include "v0.cuh"
 
 static const unsigned char BitsSetTable256[256] = 
 {

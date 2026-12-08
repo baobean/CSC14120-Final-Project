@@ -14,17 +14,81 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <vector>
-
+#include <stdexcept>
 #include "core/common.cuh"
 #include "helper/cuda_utils.cuh"
-#include "helper/image_io.h"
+#include "helper/image_io.cuh"
 #include "core/versions.h"
+
+static dim3 zero_dim =  {0,0, 0};
+
+static dim3 parse_block_size(std::string s){
+    dim3 r = {1,1,1};
+    size_t start = 0, total_size = 0;
+    bool flag = false;
+    int tmp[3] = {1,1,1};
+    
+    try{
+        tmp[0] = std::stoi(s, &start);
+    }
+    catch(std::invalid_argument& e){
+        tmp[0] = -1;
+    }
+    
+    total_size += start;
+    if (start < s.size()){
+        total_size++;
+        try{
+            tmp[1] = std::stoi(s.substr(total_size), &start);
+        }
+        catch(std::invalid_argument& e){
+            tmp[1] = -1;
+        }
+        total_size += start;
+    }
+    if (start < s.size()){
+        total_size++;
+        try{
+            tmp[2] = std::stoi(s.substr(total_size), &start);
+        }
+        catch(std::invalid_argument& e){
+            tmp[2] = -1;
+        }
+        total_size += start;
+    }
+    for (int i = 0; i < 3; i++){
+        if (tmp[i] <= 0){
+            flag = true;
+            break;
+        }
+        else{
+            if (i == 0) r.x = tmp[i];
+            else if (i == 1) r.y = tmp[i];
+            else r.z = tmp[i];
+        }
+    }
+    
+    if (flag || total_size != s.size())
+        r = zero_dim;
+    return r; 
+}
+
+static bool dim3_cmp(dim3 a, dim3 b){
+    if (a.x == b.x){
+        if (a.y == b.y){
+            return (a.z == b.z)? 0:((a.z > b.z)?1: -1);
+        }
+        return (a.y == b.y)? 0:((a.y > b.y)?1: -1);
+    }
+    return (a.x == b.x)? 0:((a.x > b.x)?1: -1);
+}
 
 static void usage(const char* prog) {
     fprintf(stderr,
             "Usage: %s <left_image> <right_image> <output_image> --version <id> "
-            "[--runs N] [--debug DIR]\n"
+            "[--describe-bs X[,Y[,Z]]] [--match-bs X[,Y[,Z]]] [--runs N] [--debug DIR]\n"
             "  --version  pipeline version (required)\n"
             "  --runs     number of timed runs, default 5 (plus 1 warm-up)\n"
             "  --debug    write intermediate images to DIR (warm-up run only)\n"
@@ -45,6 +109,8 @@ int main(int argc, char** argv) {
     int version = -1;
     int runs = 5;
     const char* debug_dir = nullptr;
+    
+    dim3 describe_bs{1,1,1}, match_bs{1,1,1};
 
     for (int i = 4; i < argc; i++) {
         if (strcmp(argv[i], "--version") == 0 && i + 1 < argc) {
@@ -53,6 +119,12 @@ int main(int argc, char** argv) {
             runs = atoi(argv[++i]);
         } else if (strcmp(argv[i], "--debug") == 0 && i + 1 < argc) {
             debug_dir = argv[++i];
+        }
+        else if (strcmp(argv[i], "--describe-bs") == 0 && i + 1 < argc){
+            describe_bs = parse_block_size(argv[++i]);
+            
+        }else if (strcmp(argv[i], "--match-bs") == 0 && i + 1 < argc){
+            match_bs = parse_block_size(argv[++i]);
         } else {
             fprintf(stderr, "Unknown or incomplete argument: %s\n", argv[i]);
             usage(argv[0]);
@@ -69,7 +141,15 @@ int main(int argc, char** argv) {
         fprintf(stderr, "--runs must be >= 1\n");
         return 1;
     }
-
+    if (dim3_cmp(describe_bs,zero_dim) == 0 ){
+        fprintf(stderr, "--describe-bs must have positve values and have at most 3 value");
+        return 1;
+    }
+    if (dim3_cmp(match_bs, zero_dim) == 0){
+        fprintf(stderr, "--match-bs must have positve values and have at most 3 value");
+        return 1;
+    }
+    
     print_gpu_name();
 
     ImageRGB A, B, out;
@@ -79,16 +159,21 @@ int main(int argc, char** argv) {
         return 1;
     }
     printf("Version: %s | Image: %dx%d | Runs: %d (+1 warm-up)\n", ver->name, A.w, A.h, runs);
-
+    printf("Descriptor blocksize: (%d, %d, %d)\n", describe_bs.x, describe_bs.y, describe_bs.z);
+    printf("Match blocksize: (%d, %d, %d)\n", match_bs.x, match_bs.y, match_bs.z);
     // Warm-up run: not timed, prints counts and writes debug images.
     StageTimes t;
     PipelineOptions warm_opt;
     warm_opt.debug_dir = debug_dir;
     warm_opt.verbose = true;
+    warm_opt.describe_block_size = describe_bs;
+    warm_opt.match_block_size = match_bs;
     ver->fn(A, B, out, t, warm_opt);
 
     // Timed runs.
     PipelineOptions opt;
+    opt.describe_block_size = describe_bs;
+    opt.match_block_size = match_bs;
     std::vector<StageTimes> all(runs);
     std::vector<double> e2e(runs);
     for (int r = 0; r < runs; r++) {

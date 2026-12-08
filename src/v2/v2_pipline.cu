@@ -10,10 +10,11 @@
 #include <cstdio>
 #include <string>
 
-#include "helper/debug_draw.h"
-#include "helper/image_io.h"
-#include "v1.cuh"
-#include "v0/v0.h"
+#include "helper/debug_draw.cuh"
+#include "helper/image_io.cuh"
+#include "v2.cuh"
+#include "v1/v1.cuh"
+#include "v0/v0.cuh"
 #include "core/versions.h"
 
 using Clock = std::chrono::high_resolution_clock;
@@ -62,7 +63,7 @@ static void write_matches_image(const std::string& dir,
     save_rgb(dir + "/matches.png", output);
 }
 
-void run_v1(const ImageRGB& A, const ImageRGB& B, ImageRGB& out,
+void run_v2(const ImageRGB& A, const ImageRGB& B, ImageRGB& out,
             StageTimes& t, const PipelineOptions& opt) {
     Clock::time_point t0;
 
@@ -85,16 +86,15 @@ void run_v1(const ImageRGB& A, const ImageRGB& B, ImageRGB& out,
     // Stage 3: description (A and B)
     std::vector<Keypoint> keptA, keptB;
     std::vector<Descriptor> descA, descB;
-    int blockSize = 128;
     t0 = Clock::now();
-    v1_describe(blurA, kpA, keptA, descA, blockSize);
-    v1_describe(blurB, kpB, keptB, descB, blockSize);
+    v2_describe(blurA, kpA, keptA, descA, opt.describe_block_size);
+    v2_describe(blurB, kpB, keptB, descB, opt.describe_block_size);
     t.ms[ST_DESCRIBE] = ms_since(t0);
 
     // Stage 4: matching
     std::vector<Match> matches;
     t0 = Clock::now();
-    v1_match(descA, descB, matches, blockSize);
+    v1_match(descA, descB, matches, opt.match_block_size);
     t.ms[ST_MATCH] = ms_since(t0);
 
     // Stage 5: homography

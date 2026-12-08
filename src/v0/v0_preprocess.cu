@@ -5,7 +5,7 @@
  */
 #include <cmath>
 
-#include "v0.h"
+#include "v0.cuh"
 
 void v0_grayscale(const ImageRGB& in, ImageF& gray) {
     size_t n = (size_t)in.w * in.h;

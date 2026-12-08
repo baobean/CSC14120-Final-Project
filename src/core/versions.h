@@ -22,6 +22,11 @@ void run_v0(const ImageRGB& A, const ImageRGB& B, ImageRGB& out,
 void run_v1(const ImageRGB& A, const ImageRGB& B, ImageRGB& out,
             StageTimes& t, const PipelineOptions& opt);
 
+void run_v2(const ImageRGB& A, const ImageRGB& B, ImageRGB& out,
+            StageTimes& t, const PipelineOptions& opt);
+
+            
+
 struct VersionEntry {
     int id;
     const char* name;
@@ -30,7 +35,9 @@ struct VersionEntry {
 
 static const VersionEntry VERSIONS[] = {
     {0, "V0 sequential", run_v0},
-    {1, "V1 native GPU", run_v1}
+    {1, "V1 native GPU", run_v1},
+    {2, "V2 improve GPU", run_v2},
+
 };
 static const int NUM_VERSIONS = sizeof(VERSIONS) / sizeof(VERSIONS[0]);
 

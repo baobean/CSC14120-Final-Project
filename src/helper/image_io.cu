@@ -3,7 +3,7 @@
  * Authors: Đỗ Bảo
  * External sources: uses stb_image / stb_image_write (https://github.com/nothings/stb).
  */
-#include "image_io.h"
+#include "image_io.cuh"
 
 #include <algorithm>
 #include <cmath>

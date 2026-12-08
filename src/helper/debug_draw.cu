@@ -11,7 +11,7 @@
 
 #include <algorithm>
 #include <cstdlib>
-#include "debug_draw.h"
+#include "debug_draw.cuh"
 
 #include <cmath>
 struct RGB{

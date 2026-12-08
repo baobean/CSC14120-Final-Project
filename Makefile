@@ -13,7 +13,7 @@
 # (BUILD = 'nvcc -O2 -std=c++17 -o stitch src/*.cu src/*.cpp'). Keep the two in sync. Currently not in sync
 
 NVCC      ?= nvcc
-NVCCFLAGS ?= -O2 -std=c++17 -Isrc
+NVCCFLAGS ?= -O2 -std=c++17 -Isrc -lineinfo
 
 rwildcard = $(strip \
 				$(foreach d,$(wildcard $(1:=/*)),\

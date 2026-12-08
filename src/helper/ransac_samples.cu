@@ -3,7 +3,7 @@
  * Authors: Duy Hưng
  * External sources: none
  */
-#include "ransac_samples.h"
+#include "ransac_samples.cuh"
 
 #include <random>
 

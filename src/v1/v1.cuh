@@ -1,5 +1,5 @@
 /*
- * v0.h - per-stage functions of the sequential version V0.
+ * v1.cuh - per-stage functions of the sequential version V0.
  *        Each owner implements their stages in their own v0_*.cpp file.
  * Authors: Đỗ Bảo
  * External sources: none
@@ -25,16 +25,16 @@ void v0_harris(const ImageF& Ix, const ImageF& Iy, ImageF& R);
 // equal scores by y, then x.
 void v0_detect(const ImageF& blurred, std::vector<Keypoint>& kps);
 
-// ---- Stage 3: description (Chí Khải, v0_describe.cpp) ----
+// ---- Stage 3: description (Chí Khải, v1_describe.cpp) ----
 // Computes BRIEF for each keypoint. Keypoints too close to the border are
 // dropped, so `kept` holds the keypoints that have a descriptor (same order).
 void v1_describe(const ImageF& blurred, const std::vector<Keypoint>& kps,
-                 std::vector<Keypoint>& kept, std::vector<Descriptor>& desc, int blockSize);
+                 std::vector<Keypoint>& kept, std::vector<Descriptor>& desc, dim3 blockSize);
 
-// ---- Stage 4: matching (Chí Khải, v0_match.cpp) ----
+// ---- Stage 4: matching (Chí Khải, v1_match.cpp) ----
 // Brute-force Hamming + Lowe ratio test. idxA / idxB index into descA / descB.
 void v1_match(const std::vector<Descriptor>& descA, const std::vector<Descriptor>& descB,
-              std::vector<Match>& matches, int blockSize);
+              std::vector<Match>& matches, dim3 blockSize);
 
 // ---- Stage 5: homography (Duy Hưng, v0_homography.cpp) ----
 // RANSAC + 4-point DLT, then a least-squares refit on all inliers.

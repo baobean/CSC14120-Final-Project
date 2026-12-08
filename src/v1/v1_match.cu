@@ -1,13 +1,10 @@
-#include "helper/brief_pattern.h"
+#include "helper/brief_pattern.cuh"
 #include "helper/cuda_utils.cuh"
 #include "core/common.cuh"
 
 
 // ---- Stage 4: matching (Chí Khải, v0_match.cpp) ----
 // Brute-force Hamming + Lowe ratio test. idxA / idxB index into descA / descB.
-void v1_match(const std::vector<Descriptor>& descA, const std::vector<Descriptor>& descB,
-              std::vector<Match>& matches);
-
 __device__ __forceinline__ int hamming_distance(Descriptor& A, Descriptor& B){
     int total = 0;
     uint32_t v;
@@ -37,15 +34,17 @@ __global__ void v1_match_gpu(Descriptor* descA, int n_a, Descriptor* descB, int 
                 second = {dis, i};
             }
         }
-        if (first.index != -1 && first.r <= RATIO_TEST * second.r){
+        if (first.index != -1 && first.r < RATIO_TEST * second.r){
             matches[index] = {index, first.index, first.r};
         }
     }
 }
 
 void v1_match(const std::vector<Descriptor>& descA, const std::vector<Descriptor>& descB,
-              std::vector<Match>& matches, int blockSize){
+              std::vector<Match>& matches, dim3 blockSize)
+{
     int n_a = descA.size();
+    matches.resize(n_a);
     int n_b = descB.size();
     Descriptor* d_descA;
     Descriptor* d_descB;
@@ -57,9 +56,10 @@ void v1_match(const std::vector<Descriptor>& descA, const std::vector<Descriptor
     CHECK(cudaMemcpy(d_descA, descA.data(), sizeof(Descriptor) * n_a, cudaMemcpyHostToDevice));
     CHECK(cudaMemcpy(d_descB, descB.data(), sizeof(Descriptor) * n_b, cudaMemcpyHostToDevice));
 
-    int numBlocks = (n_a + blockSize - 1) / blockSize;
-    v1_match_gpu<<<numBlocks, blockSize>>>(d_descA, n_a, d_descB, n_b, d_matches);
-    matches.resize(n_a);
+    int numBlocks = (n_a + blockSize.x - 1) / blockSize.x;
+    v1_match_gpu<<<numBlocks, blockSize.x>>>(d_descA, n_a, d_descB, n_b, d_matches);
+    CHECK(cudaGetLastError());
+    CHECK(cudaDeviceSynchronize());
 
     CHECK(cudaMemcpy(matches.data(), d_matches, sizeof(Match) * n_a, cudaMemcpyDeviceToHost));
     for (int i =0; i< matches.size(); i++){
