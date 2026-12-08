@@ -203,7 +203,7 @@ Locally, without a GPU, `make test` still checks V0 stages 4-6.
 2. Make `gaussian_weights` in `v0_preprocess.cu` non-static, declare it in `v0.cuh`.
 3. Kernels: gray (1 thread/pixel), blur row pass, blur column pass. 2D blocks 32x8. Follow the TODO list in the file header.
 4. `verify.py --version 1 --sizes small` must still PASS.
-5. Update the README build line and the version list (10 min).
+5. ~~Update the README build line and the version list~~ done on 08/12.
 
 **D2 Thu 10/12**: V1 stage 2 (`src/v1/v1_detect.cu`)
 1. Sobel kernel. Harris: products kernel, box-sum rows kernel, box-sum columns kernel (3 channels), R kernel. 1 thread per pixel each.
@@ -371,6 +371,6 @@ Record with screen + voice (OBS or Google Meet recording). Each person records t
 
 **Open issues**
 1. `src/core/math_cmp.cuh` is not in Git: a fresh clone does not build (LCK, D0).
-2. `GroupXX_Midterm.ipynb`, `tools/homography_error.py` and `tools/make_synthetic_pair.py` are deleted in the working tree but not committed. The README still mentions the two tools (NDB: commit the deletion and update the README on D1).
+2. **Done (08/12).** Midterm notebook and midterm-only tools deleted; README rewritten for the final (versions, build, verify, profile, layout). Left in the README: CUDA version, GPU line, video link (NDB, D4/D6).
 3. The default block size was 1 thread per block (`--describe-bs/--match-bs`); NDB changed it to 256 in `main.cu`. LCK: choose the real default from the D3 measurements.
 4. `--debug DIR` writes debug images for V0 only. GPU versions ignore it (fine for the report).

@@ -1,112 +1,95 @@
-# CSC14120 Final Project: Panorama Image Stitching
+# CSC14120 Final Project: Panorama Image Stitching on the GPU
 
-Team: NDB (lead), LCK, DHDH.
+Group 08. Team: NDB (lead), LCK, DHDH.
 
 Two photos taken by rotating the camera in one place (left `A`, right `B`) are stitched into one panorama:
 grayscale + blur → Harris corners → BRIEF descriptors → Hamming matching → RANSAC homography → warp + blend.
-Stage 1 (midterm) is the sequential version V0; Stage 2 adds the CUDA versions V1–V4.
 
-> TODO summary (Stage 1):
->
-> | Week | Day | Owner | What |
-> |---|---|---|---|
-> | 3 | 19 | NDB | Fill the `TODO` values below (GPU, CUDA version, Drive link) from a fresh Colab session. NDB completes it for all versions in Stage 2 (Week 3 Day 16). |
+| Version | What | Owner |
+|---|---|---|
+| V0 | sequential C++, one CPU thread (reference for correctness and speedup) | all |
+| V1 | basic CUDA: every stage on the GPU, simple kernels, inputs/outputs copied around each stage | all (own stages) |
+| V2 | V1 + shared-memory tiled matching | LCK |
+| V3 | V2 + shared-memory tiles with halo for blur / Sobel / Harris, blur weights in constant memory | NDB |
+| V4 | V3 kernels, data stays on the GPU between stages + pinned host memory | DHDH |
+
+Report: `Group08_Final.ipynb` (and its PDF export). Work plan: `EMERGENCY_PLAN.md`.
+
+**Video (YouTube, unlisted):** TODO(NDB, 14/12): link
 
 ## Setup
 
-Google Colab with a GPU runtime (Runtime → Change runtime type → GPU). `nvcc` is already installed there.
+Google Colab with a GPU runtime (Runtime → Change runtime type → GPU). `nvcc` and the Nsight tools are already installed there.
 
-- CUDA version: TODO(NDB, Week 3 Day 19): the `release` line of `nvcc --version`.
-- Python packages for `tools/`: `numpy`, `Pillow` (both preinstalled on Colab); the notebook also uses `pandas`, `matplotlib`.
+- CUDA version: TODO(NDB, 12/12): the `release` line of `nvcc --version` from the final benchmark session (midterm session: CUDA 13.0).
+- C++17, no external libraries (images via stb, included in `src/core/`).
+- Python 3 packages for `tools/` and the notebook: `numpy`, `Pillow`, `pandas`, `matplotlib` (all preinstalled on Colab).
 
-The notebook `GroupXX_Midterm.ipynb` does the setup in its first cells (copy the code, build it with `nvcc`, print the GPU, get the dataset).
+The notebook does the setup in its first cells: copy the code, build it, print the GPU, get the dataset, run the benchmark.
 
 ## Build
 
-The notebook builds with one command (no Makefile needed):
-
 ```
-nvcc -O2 -std=c++17 -o stitch src/*.cu src/*.cpp     # -O2, no OpenMP, no -march=native
+nvcc -O2 -std=c++17 -Isrc -lineinfo -o stitch $(find src -name '*.cu' -o -name '*.cpp')
 ```
 
-In the repository, the Makefile runs the same command and a few helpers:
+No OpenMP and no `-march=native`, so V0 stays a fair single-thread baseline. `-lineinfo` lets Nsight Compute show source lines.
+The Makefile runs the same command and a few helpers:
 
 ```
-make                          # same nvcc command as above
+make                          # build ./stitch (same nvcc command as above)
 make clean
-make test                     # unit tests of stages 4-6 (g++, no GPU needed)
-make submission GROUP=<n>     # Group<n>_Midterm.zip = notebook + src/ + tools/
+make test                     # unit tests of V0 stages 4-6 (g++, no GPU needed)
+make submission               # Group08_Final.zip = notebook + src/ + tools/ + README.md + Makefile
 ```
 
 ## Run
 
 ```
-./stitch <left_image> <right_image> <output_image> --version <0|1|...> [--runs N] [--debug DIR]
+./stitch <left_image> <right_image> <output_image> --version <0|1|2|3|4> [--runs N]
+         [--describe-bs X[,Y[,Z]]] [--match-bs X[,Y[,Z]]] [--debug DIR]
 ```
 
-- `--version` picks the pipeline (only `0` = V0 sequential in Stage 1).
-- `--runs N` timed runs after 1 warm-up run (default 5).
-- `--debug DIR` writes intermediate images from the warm-up run.
+- `--version`: the pipeline (table above). `./stitch` with no arguments lists them.
+- `--runs N`: timed runs after 1 untimed warm-up run (default 5). The report gives the average and the minimum.
+- `--describe-bs`, `--match-bs`: threads per block of the describe / match kernels (default 256).
+- `--debug DIR`: intermediate images from the warm-up run (V0 only).
 
-Example:
-
-```
-./stitch dataset/small/site1_A.png dataset/small/site1_B.png out/site1_small.png --version 0 --runs 5 --debug debug/site1
-```
-
-Tools (Python 3):
+Examples:
 
 ```
-# crop the raw photos to 16:9 and resize to the 3 sizes (LCK, C++)
+./stitch dataset/medium/site1_A.png dataset/medium/site1_B.png out/site1_v0.png --version 0
+./stitch dataset/medium/site1_A.png dataset/medium/site1_B.png out/site1_v4.png --version 4 --runs 5
+```
+
+Tools (Python 3, run from the repository root after building `./stitch`):
+
+```
+# check that a version gives the same result as V0 (counts, H, panorama); exit code 1 on failure
+python tools/verify.py --version 1                      # all pairs, all sizes
+python tools/verify.py --version 2 --sizes small        # quick check
+
+# timing of every version, pair and size in one CSV (LCK)
+python tools/run_benchmark.py --stitch ./stitch --dataset dataset --out results/timing_all.csv --versions 0 1 2 3 4
+
+# profiling summaries as text (Nsight Systems / Nsight Compute) into results/profile/
+bash tools/profile.sh nsys 1                            # V1: copies vs kernels
+bash tools/profile.sh ncu 2 v2_match                    # one kernel: throughput, memory, occupancy
+
+# dataset: crop the raw photos to 16:9 and resize to the 3 sizes (LCK, C++)
 # input: raw/<pair>/A.png and raw/<pair>/B.png   output: dataset/<size>/<pair>_A.png, _B.png
 g++ -O2 -std=c++17 -o resize script/resize/*.cpp
 ./resize bicubic              # run in the folder that holds raw/; type: near | bilinear | bicubic
-
-# synthetic pair with a known homography H_true (B -> A)
-python tools/make_synthetic_pair.py dataset/small/site1_A.png dataset/synthetic/small
-
-# H error: run V0 on the synthetic pair, then compare its H line with H_true
-./stitch dataset/synthetic/small/synth_A.png dataset/synthetic/small/synth_B.png out/synth_small.png --version 0 --runs 1 > run_small.log
-python tools/homography_error.py dataset/synthetic/small/H_true.txt run_small.log --width 1280 --height 720
-
-# timing of every pair and size, one CSV (LCK)
-python tools/run_benchmark.py --stitch ./stitch --dataset dataset --out results/timing_v0.csv
 ```
-
-## Repository layout
-
-| Path | What | Owner |
-|---|---|---|
-| `src/main.cu` | command line, image loading, timing harness (1 warm-up + N runs), report | NDB |
-| `src/common.h`, `src/versions.h`, `src/v0.h` | shared data types, fixed parameters, version table, V0 stage interfaces | NDB |
-| `src/v0_pipeline.cpp` | V0: runs stages 1–6, times each one, debug output | NDB |
-| `src/v0_preprocess.cpp` | stage 1: grayscale + separable Gaussian blur | NDB |
-| `src/v0_detect.cpp` | stage 2: Sobel + Harris + NMS + top K | NDB |
-| `src/v0_describe.cpp`, `src/brief_pattern.*` | stage 3: BRIEF descriptors and the fixed pixel-pair pattern | LCK |
-| `src/v0_match.cpp` | stage 4: Hamming matching + ratio test | LCK |
-| `src/v0_homography.cpp`, `src/ransac_samples.*` | stage 5: RANSAC + 4-point homography + least-squares refit on the inliers, the shared sample list | DHDH (code by NDB) |
-| `src/v0_warp.cpp` | stage 6: inverse warp + linear blend | DHDH (code by NDB) |
-| `src/debug_draw.*` | debug images of keypoints (NDB) and matches (LCK) | NDB, LCK |
-| `src/image_io.*`, `src/stb_impl.cpp`, `src/stb_image*.h` | image loading / saving (stb) | NDB |
-| `src/cuda_utils.cuh` | CUDA error check, GPU name | NDB |
-| `tools/` | synthetic pair, H error (DHDH, code by NDB), benchmark script (LCK) | LCK, DHDH |
-| `tests/` | unit tests: matching (stage 4), homography + warp (stages 5–6); `make test` | NDB |
-| `docs/method_notes.md` | method notes per stage (input for notebook 3.3) | all |
-| `script/resize/` | dataset tool: crop to 16:9, resize to the 3 sizes (nearest, bilinear, bicubic) | LCK |
-
-## Hardware
-
-TODO(NDB, Week 3 Day 19): the `GPU:` line printed by `./stitch` on Colab (e.g. Tesla T4, 15 GB). V0 runs on the Colab CPU, single thread.
 
 ## Expected output
 
-`./stitch` prints the GPU, the image size, then (warm-up run) the counts, the keypoint spread and the estimated homography, then the timing table and one `CSV,` line:
+`./stitch` prints the GPU, the image size, then (warm-up run) the counts and the estimated homography, then the timing table and two machine-readable lines:
 
 ```
 GPU: <name> (compute X.Y, N GB)
-Version: V0 sequential | Image: 1280x720 | Runs: 5 (+1 warm-up)
-V0 counts: keypoints A=2000 B=2000 | described A=... B=... | matches=... | inliers=...
-V0 spread (8x8 grid cells with a keypoint): A=../64 B=../64
+Version: V4 resident data + pinned | Image: 1920x1080 | Runs: 5 (+1 warm-up)
+V4 counts: keypoints A=2000 B=2000 | described A=... B=... | matches=... | inliers=...
 H,h0,h1,h2,h3,h4,h5,h6,h7,1
 Stage                avg (ms)     min (ms)    share
 1.preprocess              ...
@@ -114,17 +97,42 @@ Stage                avg (ms)     min (ms)    share
 6.warp+blend              ...
 sum of stages             ...
 end-to-end                ...
+  copies H2D              ...
+  copies D2H              ...
+  GPU compute             ...   (sum of stages - copies)
 CSV,version,w,h,runs,pre,det,desc,match,homo,warp,e2e_avg,e2e_min
+XFER,version,w,h,h2d,d2h,compute
 Output written to <output_image> (WxH)
 ```
 
+- GPU versions time each stage with CUDA events; every host↔device copy is timed too (`copies H2D/D2H`). V0 uses `std::chrono`. Image loading and saving are not timed.
 - The panorama goes to `<output_image>` (PNG, or JPEG if the name ends in `.jpg`).
-- With `--debug DIR`: `gray_*`, `blur_*`, `Ix_*`, `Iy_*`, `harris_*`, `keypoints_*` for A and B, and `matches.png` (match lines between A and B).
-- The `H,` line is read by `tools/homography_error.py`; the `CSV,` line by `tools/run_benchmark.py`.
+- The `counts` and `H,` lines are read by `tools/verify.py`; the `CSV,` and `XFER,` lines by `tools/run_benchmark.py`.
+
+## Hardware
+
+TODO(NDB, 12/12): the `GPU:` line of the final benchmark session (midterm session: Tesla T4, 15 GB). Tested on Colab's Tesla T4 (compute 7.5) only. V0 runs on the Colab CPU, single thread.
 
 ## Dataset
 
-TODO(NDB, Week 3 Day 19): the shared Drive link (from LCK, Week 1 Day 5).
-
-Layout: `dataset/<small|medium|large>/<pair>_A.png` and `<pair>_B.png`, with sizes 1280x720, 1920x1080, 3840x2160 and
+Shared Drive file `dataset.zip` (the notebook downloads it with `gdown`, Drive ID in the setup cell).
+Layout: `dataset/<small|medium|large>/<pair>_A.png` and `<pair>_B.png`, sizes 1280x720, 1920x1080, 3840x2160,
 `<pair>` = `site1`, `site2`, `site3`, `challenging`. `dataset/` is not in Git.
+
+## Repository layout
+
+| Path | What | Owner |
+|---|---|---|
+| `src/main.cu` | command line, image loading, timing harness (1 warm-up + N runs), report | NDB |
+| `src/core/` | shared types and parameters (`common.cuh`), version table (`versions.h`), stb | NDB |
+| `src/helper/` | CUDA helpers and timers (`cuda_utils.cuh`), image I/O, BRIEF pattern (LCK), RANSAC samples, debug drawing | NDB, LCK, DHDH |
+| `src/gpu/` | the stage interface of all GPU versions (`gpu_stages.cuh`), round-trip pipeline, warp canvas | NDB |
+| `src/v0/` | V0: one file per stage + `v0_pipeline.cu` | NDB (1-2), LCK (3-4), DHDH (5-6) |
+| `src/v1/` | V1 kernels: `v1_preprocess`, `v1_detect` (NDB), `v1_describe`, `v1_match` (LCK), `v1_homography`, `v1_warp` (DHDH) | all |
+| `src/v2/` | V2 tiled matching (`v2_describe.cu` is an experiment, not in the chain) | LCK |
+| `src/v3/` | V3 tiled blur / Sobel / Harris | NDB |
+| `src/v4/` | V4 resident pipeline + pinned memory | DHDH |
+| `tools/` | `verify.py`, `profile.sh` (DHDH), `run_benchmark.py` (LCK) | LCK, DHDH |
+| `tests/` | unit tests of V0 stages 4-6 (`make test`) | NDB |
+| `script/resize/` | dataset tool: crop to 16:9, resize to the 3 sizes | LCK |
+| `docs/method_notes.md` | method notes per stage | all |
