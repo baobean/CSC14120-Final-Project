@@ -1,0 +1,37 @@
+/*
+ * v1_detect.cu - V1 stage 2: Sobel + Harris + 3x3 NMS + top K, 1 thread per pixel.
+ * Authors: NDB
+ * External sources: none
+ *
+ * TODO(NDB, D2 = Thu 10/12):
+ *   1. v1_sobel_kernel: 1 thread per pixel -> d_Ix, d_Iy (clamped border, same formula as v0_sobel).
+ *   2. v1_harris_kernel: 1 thread per pixel. Products Ix^2, Iy^2, IxIy, 5x5 box sums
+ *      (do it separable like V0: row-sum kernel then column-sum kernel, 3 channels),
+ *      R = det - HARRIS_K * tr^2. Keep the V0 summation order so R matches V0.
+ *   3. v1_nms_kernel: 1 thread per pixel, skip the 1-pixel border, keep R > 0 and strictly
+ *      greater than all 8 neighbours; write to a candidate array with atomicAdd on a counter.
+ *      Capacity: w*h/4 is plenty (a 3x3 max cannot touch another one).
+ *   4. Order: thrust::sort on the candidates with the V0 comparator
+ *      (score desc, then y asc, then x asc). The atomics give a random order; sorting with
+ *      this full key gives back exactly V0's list. Copy the first min(count, MAX_KEYPOINTS)
+ *      to d_kps (cudaMemcpy device->device, not counted as a transfer).
+ *   5. Only the counter crosses to the host (d2h of 1 int). Return the keypoint count.
+ *   6. Delete the STUB block. verify --version 1: keypoint counts must equal V0.
+ */
+#include "v1/v1.cuh"
+#include "v0/v0.cuh"
+#include "helper/cuda_utils.cuh"
+
+int v1_detect_dev(const float* d_blur, int w, int h, Keypoint* d_kps, const PipelineOptions& opt) {
+    // ---- STUB (falls back to V0, remove when the kernels are done) ----
+    ImageF blur;
+    blur.w = w;
+    blur.h = h;
+    blur.data.resize((size_t)w * h);
+    d2h(blur.data.data(), d_blur, blur.data.size() * sizeof(float));
+    std::vector<Keypoint> kps;
+    v0_detect(blur, kps);
+    h2d(d_kps, kps.data(), kps.size() * sizeof(Keypoint));
+    return (int)kps.size();
+    // ---- end STUB ----
+}

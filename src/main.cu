@@ -8,6 +8,10 @@
  * Timing rules (project spec 4.2): 1 warm-up run (not timed), then N timed runs.
  * Each version times its own stages; main also times the whole call (end-to-end).
  * Image loading and saving are not timed.
+ *
+ * GPU versions also report the host<->device copy time (h2d()/d2h() in cuda_utils.cuh) and
+ * "GPU compute" = sum of stages - copies. Extra machine-readable line after the CSV line:
+ *   XFER,version,w,h,h2d_avg,d2h_avg,compute_avg        (ms)
  */
 #include <algorithm>
 #include <chrono>
@@ -110,7 +114,9 @@ int main(int argc, char** argv) {
     int runs = 5;
     const char* debug_dir = nullptr;
     
-    dim3 describe_bs{1,1,1}, match_bs{1,1,1};
+    // Default 256 threads per block. (A default of 1 thread per block would make every
+    // V1/V2 timing meaningless.) V1 uses .x only; LCK's v2_describe experiment uses .y and .z too.
+    dim3 describe_bs{256,256,256}, match_bs{256,256,256};
 
     for (int i = 4; i < argc; i++) {
         if (strcmp(argv[i], "--version") == 0 && i + 1 < argc) {
@@ -163,6 +169,7 @@ int main(int argc, char** argv) {
     printf("Match blocksize: (%d, %d, %d)\n", match_bs.x, match_bs.y, match_bs.z);
     // Warm-up run: not timed, prints counts and writes debug images.
     StageTimes t;
+    gpu_stats().reset();
     PipelineOptions warm_opt;
     warm_opt.debug_dir = debug_dir;
     warm_opt.verbose = true;
@@ -177,10 +184,13 @@ int main(int argc, char** argv) {
     std::vector<StageTimes> all(runs);
     std::vector<double> e2e(runs);
     for (int r = 0; r < runs; r++) {
+        gpu_stats().reset();
         auto t0 = std::chrono::high_resolution_clock::now();
         ver->fn(A, B, out, all[r], opt);
         auto t1 = std::chrono::high_resolution_clock::now();
         e2e[r] = std::chrono::duration<double, std::milli>(t1 - t0).count();
+        all[r].h2d_ms = gpu_stats().h2d_ms;
+        all[r].d2h_ms = gpu_stats().d2h_ms;
     }
 
     // Report: average and minimum per stage.
@@ -201,6 +211,14 @@ int main(int argc, char** argv) {
     }
     e2e_avg /= runs;
     for (int s = 0; s < NUM_STAGES; s++) sum_avg += avg[s];
+    double h2d_avg = 0.0, d2h_avg = 0.0;
+    for (int r = 0; r < runs; r++) {
+        h2d_avg += all[r].h2d_ms;
+        d2h_avg += all[r].d2h_ms;
+    }
+    h2d_avg /= runs;
+    d2h_avg /= runs;
+    const double compute_avg = sum_avg - h2d_avg - d2h_avg;
 
     printf("%-16s %12s %12s %8s\n", "Stage", "avg (ms)", "min (ms)", "share");
     for (int s = 0; s < NUM_STAGES; s++)
@@ -208,11 +226,18 @@ int main(int argc, char** argv) {
                sum_avg > 0 ? 100.0 * avg[s] / sum_avg : 0.0);
     printf("%-16s %12.3f\n", "sum of stages", sum_avg);
     printf("%-16s %12.3f %12.3f\n", "end-to-end", e2e_avg, e2e_min);
+    if (ver->id > 0) {
+        printf("%-16s %12.3f\n", "  copies H2D", h2d_avg);
+        printf("%-16s %12.3f\n", "  copies D2H", d2h_avg);
+        printf("%-16s %12.3f   (sum of stages - copies)\n", "  GPU compute", compute_avg);
+    }
 
     // One machine-readable line for the benchmark script (stage averages, then end-to-end).
     printf("CSV,%d,%d,%d,%d", ver->id, A.w, A.h, runs);
     for (int s = 0; s < NUM_STAGES; s++) printf(",%.3f", avg[s]);
     printf(",%.3f,%.3f\n", e2e_avg, e2e_min);
+    printf("XFER,%d,%d,%d,%.3f,%.3f,%.3f\n", ver->id, A.w, A.h, h2d_avg, d2h_avg,
+           ver->id > 0 ? compute_avg : 0.0);
 
     if (!save_rgb(out_path, out)) return 1;
     printf("Output written to %s (%dx%d)\n", out_path, out.w, out.h);

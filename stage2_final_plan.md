@@ -1,5 +1,7 @@
 # Stage 2 Plan: Final (Parallel CUDA Versions + Report + Video)
 
+> **Superseded on 08/12 by `EMERGENCY_PLAN.md`** (6-day plan, deadline 14/12). Sections 1, 4 and 6 below still apply; the day-by-day plan (section 3) does not.
+
 CSC14120 Parallel Programming. Panorama image stitching.
 Team: **NDB** (lead), **LCK**, **DHDH**.
 Duration: 20 days (Day 1 to Day 20, after the Midterm).

@@ -15,7 +15,7 @@
 #include <initializer_list>
 #include <vector>
 
-#include "v0.h"
+#include "v0/v0.cuh"
 
 // Descriptor with the listed bits set to 1, all other bits 0.
 static Descriptor make_desc(std::initializer_list<int> bits) {

@@ -3,8 +3,12 @@
  * Authors: Đỗ Bảo
  * External sources: CHECK macro follows the common pattern from the course demos
  *                   and the CUDA C Programming Guide (error handling section).
+ *                   cudaEvent timing follows the CUDA C Best Practices Guide, "Using CUDA GPU Timers".
  *
- * Stage 2 adds the cudaEvent stage timers here.
+ * Rules for every GPU stage (EMERGENCY_PLAN.md section 4):
+ *   - copy between host and device ONLY with h2d() / d2h() below, so the time is counted;
+ *   - check every launch with CHECK_LAUNCH();
+ *   - allocate with dalloc<T>(n), free with dfree(p).
  */
 #pragma once
 
@@ -22,6 +26,9 @@
         }                                                                     \
     } while (0)
 
+// After a kernel launch: catch launch errors (bad grid, too much shared memory).
+#define CHECK_LAUNCH() CHECK(cudaGetLastError())
+
 // Prints the GPU name (the spec asks for it with every result).
 // Does not abort when there is no GPU, so V0 can still run.
 inline void print_gpu_name() {
@@ -34,4 +41,74 @@ inline void print_gpu_name() {
     CHECK(cudaGetDeviceProperties(&prop, 0));
     printf("GPU: %s (compute %d.%d, %.1f GB)\n", prop.name, prop.major, prop.minor,
            prop.totalGlobalMem / (1024.0 * 1024.0 * 1024.0));
+}
+
+// Number of blocks of size `block` needed to cover n items.
+inline int div_up(int n, int block) { return (n + block - 1) / block; }
+
+// ---------------------------------------------------------------------------
+// Device memory
+// ---------------------------------------------------------------------------
+template <typename T>
+inline T* dalloc(size_t n) {
+    T* p = nullptr;
+    if (n > 0) CHECK(cudaMalloc(&p, n * sizeof(T)));
+    return p;
+}
+inline void dfree(void* p) {
+    if (p) CHECK(cudaFree(p));
+}
+
+// ---------------------------------------------------------------------------
+// Timing (spec 4.2: CUDA events around each stage)
+// ---------------------------------------------------------------------------
+
+// One pair of CUDA events. tic() records the start, toc() records the end, waits for it
+// and returns the milliseconds in between. Works on one stream (default: stream 0).
+struct GpuClock {
+    cudaEvent_t start_, stop_;
+    cudaStream_t s_;
+    explicit GpuClock(cudaStream_t s = 0) : s_(s) {
+        CHECK(cudaEventCreate(&start_));
+        CHECK(cudaEventCreate(&stop_));
+    }
+    ~GpuClock() {
+        cudaEventDestroy(start_);
+        cudaEventDestroy(stop_);
+    }
+    void tic() { CHECK(cudaEventRecord(start_, s_)); }
+    float toc() {
+        CHECK(cudaEventRecord(stop_, s_));
+        CHECK(cudaEventSynchronize(stop_));
+        float ms = 0.0f;
+        CHECK(cudaEventElapsedTime(&ms, start_, stop_));
+        return ms;
+    }
+};
+
+// Host<->device copy time of the current run. main.cu resets it before each run and
+// copies it into StageTimes after the run.
+struct GpuStats {
+    double h2d_ms = 0, d2h_ms = 0;
+    void reset() { h2d_ms = d2h_ms = 0; }
+};
+inline GpuStats& gpu_stats() {
+    static GpuStats s;
+    return s;
+}
+
+// Timed synchronous copies. Use these for EVERY copy between host and device.
+inline void h2d(void* dst, const void* src, size_t bytes) {
+    if (bytes == 0) return;
+    GpuClock c;
+    c.tic();
+    CHECK(cudaMemcpy(dst, src, bytes, cudaMemcpyHostToDevice));
+    gpu_stats().h2d_ms += c.toc();
+}
+inline void d2h(void* dst, const void* src, size_t bytes) {
+    if (bytes == 0) return;
+    GpuClock c;
+    c.tic();
+    CHECK(cudaMemcpy(dst, src, bytes, cudaMemcpyDeviceToHost));
+    gpu_stats().d2h_ms += c.toc();
 }

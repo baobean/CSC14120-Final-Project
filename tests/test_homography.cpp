@@ -11,7 +11,7 @@
 #include <random>
 #include <vector>
 
-#include "v0.h"
+#include "v0/v0.cuh"
 
 static int failures = 0;
 

@@ -1,5 +1,5 @@
 /*
- * common.h - shared data types and fixed parameters for every version (V0..V4).
+ * common.cuh - shared data types and fixed parameters for every version (V0..V4).
  * Authors: Đỗ Bảo
  * External sources: none
  */
@@ -7,6 +7,16 @@
 
 #include <cstdint>
 #include <vector>
+
+// nvcc includes cuda_runtime.h by itself. The unit tests (make test) build the V0 files
+// with g++, where dim3 does not exist: give them a minimal one.
+#if defined(__CUDACC__)
+#include <cuda_runtime.h>
+#else
+struct dim3 {
+    unsigned x = 1, y = 1, z = 1;
+};
+#endif
 
 // ---------------------------------------------------------------------------
 // Fixed parameters (stage1_midterm_plan.md, section 2). Same in all versions.
@@ -87,19 +97,22 @@ static const char* const STAGE_NAMES[NUM_STAGES] = {
 
 // Time of each stage in milliseconds for one pipeline run.
 // Stages 1-3 run on both images, so their time is A + B.
+// GPU versions: each stage is timed with CUDA events (GpuClock in cuda_utils.cuh), and
+// every host<->device copy made through h2d()/d2h() is added to h2d_ms / d2h_ms.
+// "GPU compute" in the report = sum of stages - h2d - d2h (kernels + small host work).
+// V0 leaves h2d_ms and d2h_ms at 0.
 struct StageTimes {
     double ms[NUM_STAGES] = {0};
+    double h2d_ms = 0, d2h_ms = 0;
 };
 
 struct PipelineOptions {
     const char* debug_dir = nullptr;   // nullptr = do not write debug images
     bool verbose = false;              // print keypoint / match / inlier counts
-    dim3 describe_block_size, match_block_size;
+    dim3 describe_block_size, match_block_size;   // LCK: --describe-bs / --match-bs
 };
 
 // Clamp v to [lo, hi]. Used for clamp-to-edge borders in all filters.
 inline int clampi(int v, int lo, int hi) {
     return v < lo ? lo : (v > hi ? hi : v);
 }
-
-
