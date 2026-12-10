@@ -5,7 +5,7 @@
 
 // ---- Stage 4: matching (Chí Khải, v0_match.cpp) ----
 // Brute-force Hamming + Lowe ratio test. idxA / idxB index into descA / descB.
-__device__ __forceinline__ int hamming_distance(Descriptor& A, Descriptor& B){
+__device__ __forceinline__ int hamming_distance(const Descriptor& A,const Descriptor& B){
     int total = 0;
     uint32_t v;
     for (int i = 0; i < BRIEF_BITS / 32 ;i++){
@@ -19,7 +19,7 @@ struct cmp_result{
     int r = 257, index = -1;
 };
 
-__global__ void v1_match_gpu(Descriptor* descA, int n_a, Descriptor* descB, int n_b, Match* matches){
+__global__ void v1_match_gpu(const Descriptor* descA, int n_a,const Descriptor* descB, int n_b, Match* matches, short* keep){
     int index = threadIdx.x + blockDim.x * blockIdx.x;
     if (index < n_a){
         matches[index] = {-1, -1, -1};
@@ -36,39 +36,47 @@ __global__ void v1_match_gpu(Descriptor* descA, int n_a, Descriptor* descB, int 
         }
         if (first.index != -1 && first.r < RATIO_TEST * second.r){
             matches[index] = {index, first.index, first.r};
+            keep[index + 1] = 1;
         }
     }
 }
 
-void v1_match(const std::vector<Descriptor>& descA, const std::vector<Descriptor>& descB,
-              std::vector<Match>& matches, dim3 blockSize)
+__global__ void v1_match_filter(Match* d_matches, Match* d_tmp, short* keep, int n){
+    int index = threadIdx.x + blockDim.x * blockIdx.x;
+    if (index < n){
+        if (keep[index + 1] - keep[index] > 0.0f){
+            d_matches[keep[index]] = d_tmp[index];
+        }
+    }
+}
+
+extern void compute_prefix_sum_device(short *d_arr, int n, int blockSize);
+
+int v1_match_dev(const Descriptor* d_descA, int nA, const Descriptor* d_descB, int nB,
+                 Match* d_matches, const PipelineOptions& opt)
 {
-    int n_a = descA.size();
-    matches.resize(n_a);
-    int n_b = descB.size();
-    Descriptor* d_descA;
-    Descriptor* d_descB;
-    Match* d_matches;
-    CHECK(cudaMalloc(&d_descA, sizeof(Descriptor) * n_a));
-    CHECK(cudaMalloc(&d_descB, sizeof(Descriptor) * n_b));
-    CHECK(cudaMalloc(&d_matches, sizeof(Match) * n_a));
+    Match* d_tmp = dalloc<Match>(nA); 
+    short* d_keep = dalloc<short>(nA + 1), size = 0;
+    {
+        GpuClock c;
+        c.tic();
+        CHECK(cudaMemset(d_keep, 0, sizeof(short) * (nA + 1)));
+        gpu_stats().h2d_ms += c.toc();
+    }
 
-    CHECK(cudaMemcpy(d_descA, descA.data(), sizeof(Descriptor) * n_a, cudaMemcpyHostToDevice));
-    CHECK(cudaMemcpy(d_descB, descB.data(), sizeof(Descriptor) * n_b, cudaMemcpyHostToDevice));
+    dim3 blockSize = opt.match_block_size;
+    int gridSize = div_up(nA, blockSize.x);
+    v1_match_gpu<<<gridSize, blockSize.x>>>(d_descA, nA, d_descB, nB, d_tmp, d_keep);
+    CHECK(cudaGetLastError());
+    CHECK(cudaDeviceSynchronize());
+    compute_prefix_sum_device(&d_keep[1], nA, blockSize.x);
 
-    int numBlocks = (n_a + blockSize.x - 1) / blockSize.x;
-    v1_match_gpu<<<numBlocks, blockSize.x>>>(d_descA, n_a, d_descB, n_b, d_matches);
+    v1_match_filter<<<gridSize, blockSize.x>>>(d_matches, d_tmp, d_keep, nA);
     CHECK(cudaGetLastError());
     CHECK(cudaDeviceSynchronize());
 
-    CHECK(cudaMemcpy(matches.data(), d_matches, sizeof(Match) * n_a, cudaMemcpyDeviceToHost));
-    for (int i =0; i< matches.size(); i++){
-        if (matches[i].dist == -1){
-            matches.erase(matches.begin() + i);
-            i--;
-        }
-    }
-    CHECK(cudaFree(d_descA));
-    CHECK(cudaFree(d_descB));
-    CHECK(cudaFree(d_matches));
+    d2h(&size, &d_keep[nA], sizeof(short));
+
+    return size;
 }
+
