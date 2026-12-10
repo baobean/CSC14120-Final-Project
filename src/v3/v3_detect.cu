@@ -3,13 +3,14 @@
  * Authors: Đỗ Bảo
  * External sources: same as v3_preprocess.cu
  *
- * TODO(NDB, D4 = Sat 12/12):
+ * TODO(NDB, Sun 13/12; was Sat 12/12):
  *   1. Sobel: tile 32x8 + 1-pixel halo in shared memory, then Ix, Iy.
  *   2. Harris: fuse "products + 5x5 box sum + R" into one kernel: load Ix, Iy of the tile + 2-pixel
  *      halo into shared memory, compute the 3 products there, sum the window, write R.
  *      (Summation order must stay row sums then column sums, like V0, or R changes in the
  *      last bits; check the keypoint count with verify.)
- *   3. NMS + sort: keep V1's (not the idea of this version).
+ *   3. NMS + sort: keep V1's (our own bitonic sort; not the idea of this version).
+ *      Compare with V1 by kernel time, not stage time (see v3_preprocess.cu).
  *   4. Delete the STUB. verify --version 3. ncu on v1 vs v3 Harris kernel.
  */
 #include "v3/v3.cuh"

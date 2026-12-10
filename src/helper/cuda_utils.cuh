@@ -8,7 +8,9 @@
  * Rules for every GPU stage (EMERGENCY_PLAN.md section 4):
  *   - copy between host and device ONLY with h2d() / d2h() below, so the time is counted;
  *   - check every launch with CHECK_LAUNCH();
- *   - allocate with dalloc<T>(n), free with dfree(p).
+ *   - allocate with dalloc<T>(n), free with dfree(p), or keep a static buffer and reuse it
+ *     (inside a stage, memory is the owner's: EMERGENCY_PLAN.md decision 10);
+ *   - cudaMemset is not a transfer: do not add its time to the h2d/d2h totals.
  */
 #pragma once
 

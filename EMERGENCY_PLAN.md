@@ -4,8 +4,16 @@ CSC14120 Parallel Programming. Panorama image stitching. Group 08.
 Team: **NDB** (lead), **LCK**, **DHDH**.
 
 - **Hard deadline:** Wed 16/12.
-- **Our deadline:** **Mon 14/12, 23:59.** Everything is finished: code, notebook with outputs, PDF, slides, video uploaded, zip built.
-- Tue 15/12 and Wed 16/12 are **buffer only** (fixes, defence practice, Moodle upload). We plan no work for them.
+- **Code freeze:** **Mon 14/12, 12:00** (tag `final`).
+- **Our deadline:** **Tue 15/12, 23:59.** Everything is finished: notebook with outputs, PDF, slides, video uploaded.
+- Wed 16/12 morning: zip, unzip-and-build check, Moodle upload, defence practice. No other work.
+
+> **Revised Fri 11/12.** On D3 only V1 stages 3-4 were real kernels, so the first dates (tag `v1` on 10/12, freeze on 12/12, everything done on 14/12) could not hold. We used the 2-day buffer: **there is no buffer left.** What else changed after LCK's feedback (10/12):
+> 1. **No Thrust.** Every GPU step is our own kernel code (decision 9). LCK's own scan already replaces `thrust::copy_if` in stages 3-4.
+> 2. **Inside a stage, memory is the owner's** (decision 10). Only the device pointers in and out are fixed.
+> 3. **Streams and A+B batching are cut** (section 1). They go to notebook section 9.
+> 4. New calendar (section 2), new day-by-day tasks (section 5), decision 6 applied to stage 6 (section 3).
+> 5. LCK measured that V1 describe at large is about 2x slower than V0, mostly from uploading the whole blurred image. That is the main argument for V4 (section 5.3).
 
 This plan replaces sections 3 and 5 of `stage2_final_plan.md`. The methods (section 2 of the midterm plan) and the rules (section 6 of the Stage 2 plan) do not change.
 
@@ -29,6 +37,8 @@ This plan replaces sections 3 and 5 of `stage2_final_plan.md`. The methods (sect
 
 Roughly 60% of the Stage 2 coding is still to do, and all of the writing. The skeleton below is the shortcut: every version already **runs and gives V0's result** (each unfinished stage falls back to V0). Each of us now only replaces stub bodies with kernels in our own files.
 
+**Update Fri 11/12:** see section 10 for what is done.
+
 ---
 
 ## 1. What we cut and what we keep
@@ -42,8 +52,8 @@ Roughly 60% of the Stage 2 coding is still to do, and all of the writing. The sk
 6. README, slides, a 20-30 min video (YouTube, unlisted), with the link in the notebook and the README.
 
 **Cut (do NOT start these):**
-- CUDA streams for A and B (V4 optional part): only if V4 pinned memory is done by Sat 12/12 noon.
-- Fusing gray + blur, texture memory, prefix-sum compaction, warp-per-hypothesis RANSAC. They go in "what we would try next" (section 9).
+- CUDA streams for A and B, and describing A and B in one launch (LCK's idea, 10/12). Both change the stage interface, and the gain is small (describe runs about 8 blocks). Cut on 11/12; before that, streams were allowed if V4 pinned memory was done by Sat noon.
+- Fusing gray + blur, texture memory, copying only the describe patches instead of the whole blurred image (LCK, 10/12; V4 removes that copy anyway), warp-per-hypothesis RANSAC. They go in "what we would try next" (section 9).
 - New unit tests and the synthetic H-error tool (the midterm already used it).
 - Re-ordering V2-V4 after profiling. The order is fixed now (decision 2). If the profile disagrees, we say so honestly in the analysis. The spec allows this.
 
@@ -53,15 +63,16 @@ Roughly 60% of the Stage 2 coding is still to do, and all of the writing. The sk
 
 | Day | Date | Goal | Checkpoint (22:00, push to `dev`) |
 |---|---|---|---|
-| D0 | Tue 08/12 | Skeleton pushed, everyone reads this plan | `math_cmp.cuh` committed (LCK); everyone builds on Colab |
-| D1 | Wed 09/12 | V1 kernels part 1 | V1 stages 1, 3, 4, 6 are real kernels; benchmark script updated |
-| D2 | Thu 10/12 | V1 complete | **Tag `v1`**: no STUB left in `src/v1/`, `verify.py --version 1` ALL PASS |
-| D3 | Fri 11/12 | Optimized versions | **Tag `v2`**; V3 blur done; V4 pinned done |
-| D4 | Sat 12/12 | Finish + freeze | **Tag `v3`, `v4`**. **18:00 CODE FREEZE.** Full benchmark + profiles (NDB) |
-| D5 | Sun 13/12 | Writing day | Every `TODO` in the notebook replaced; slides draft |
-| D6 | Mon 14/12 | Run all, PDF, video | 12:00 Run all + PDF; 20:00 video uploaded; 23:59 zip built |
-| — | Tue 15/12 | Buffer | Defence practice (all, 1 h); Moodle upload |
-| — | Wed 16/12 | Deadline | Nothing planned |
+| D0 | Tue 08/12 | Skeleton pushed, everyone reads this plan | Done |
+| D1-D2 | Wed 09/12 - Thu 10/12 | V1 | Only stages 3-4 done (LCK, 10/12). The rest moved to D3-D4 |
+| D3 | Fri 11/12 | V1 almost complete | Stage 1 (NDB) and stage 6 (DHDH) are real kernels; LCK's fixes pushed; V2 started |
+| D4 | Sat 12/12 | V1 + V2 | **Tag `v1`** (stages 2 and 5 done, no STUB in `src/v1/`, `verify.py --version 1` ALL PASS). **Tag `v2`** |
+| D5 | Sun 13/12 | V3 + V4 | **Tag `v3`, `v4`**. Notebook section 7 cells tested on a partial CSV |
+| D6 | Mon 14/12 | Freeze + measure | **12:00 CODE FREEZE**, tag `final`. 13:00-17:00 full benchmark + profiles (NDB). Evening: writing |
+| D7 | Tue 15/12 | Writing + video | Every notebook `TODO` replaced, slides. Video parts on Drive by 17:00, video uploaded by 21:00. 22:00 Run all + PDF |
+| D8 | Wed 16/12 | Submit | Morning: `make submission`, unzip-and-build check, Moodle upload. Defence practice (all, 1 h) |
+
+*Revised 11/12 (first version: tag `v1` on 10/12, freeze Sat 12/12 18:00, everything done Mon 14/12). If a tag misses its day, the fallback owner joins at once (decision 6); at the freeze, decision 7 applies.*
 
 ---
 
@@ -107,7 +118,7 @@ Nobody edits a pipeline to add a stage, and nobody waits for someone else's inte
 
 No tag without ALL PASS. If float rounding makes a count differ by 1, write it down (do not loosen the tool).
 
-**Decision 6. Fallback owners.** If a checkpoint is missed by more than 12 h, the fallback owner takes the task over. This is not a blame thing; it is the only way to finish by 14/12.
+**Decision 6. Fallback owners.** If a checkpoint is missed by more than 12 h, the fallback owner takes the task over. This is not a blame thing; it is the only way to reach the freeze.
 
 | Task | Owner | Fallback |
 |---|---|---|
@@ -118,7 +129,9 @@ No tag without ALL PASS. If float rounding makes a count differ by 1, write it d
 | V4 | DHDH | NDB |
 | Benchmark script, section 7 | LCK | NDB |
 
-**Decision 7. If a version cannot be finished by the freeze (Sat 18:00):**
+**Applied 11/12:** DHDH's stage 6 checkpoint (Wed 09/12) is missed by more than 12 h and nothing is pushed since 08/12. If stage 6 is not pushed by **Fri 11/12 22:00**, NDB takes stage 6 and LCK takes stage 5 on Sat 12/12; DHDH moves to V4 and the notebook.
+
+**Decision 7. If a version cannot be finished by the freeze (Mon 14/12 12:00):**
 - V3 fails → V4 is built on V2 (`run_v4` uses `V2_STAGES`) and renamed V3. We still have 2 optimized versions.
 - V2 fails → V3 uses `v1_match_dev`, and the versions are renumbered.
 - V4 fails → we stop at V3.
@@ -126,6 +139,10 @@ No tag without ALL PASS. If float rounding makes a count differ by 1, write it d
 A version whose verify fails is never in the comparison table.
 
 **Decision 8. Git.** Everyone works on `dev` with small commits: `git pull --rebase` before every push. **Edit only your own files** (section 4). Shared files (`common.cuh`, `cuda_utils.cuh`, `gpu_stages.cuh`, `gpu_pipeline.cu`, `main.cu`, `versions.h`, the Makefile) are changed only by NDB. Ask in the group chat if you need a change there. Tags: `v1` ... `v4` when a version passes verify, and `final` at the freeze.
+
+**Decision 9. Our own kernels, no Thrust (11/12).** The project is for learning parallel programming, so every GPU step is our own code: compaction by a scan (LCK's `compute_prefix_sum_device` in `v1_describe.cu`), the keypoint sort by our own bitonic sort (NDB), the RANSAC best pick by our own reduction (DHDH, optional). A library call is allowed only as a stated fallback when a deadline is at risk, and then the notebook says so.
+
+**Decision 10. Inside a stage, memory is the owner's (11/12).** The interface fixes only the boundary: device pointers in and out, in the format and capacity written in `gpu_stages.cuh`, and host<->device copies through `h2d()` / `d2h()`. Inside the function you choose: scratch buffers, `static` buffers allocated once and reused (the warm-up run pays for them), another data layout, shared memory, `__constant__`. If the boundary blocks an idea (a capacity, a layout, an extra output), ask NDB to change `gpu_stages.cuh`. Why the boundary is fixed: three of us write stages in parallel, the output of stage N is the input of stage N+1, and V4 chains the stages on the device with no copies.
 
 ---
 
@@ -143,9 +160,9 @@ src/
   v1/v1.cuh                declarations of all v1_*_dev                                     NDB
   v1/v1_preprocess.cu      stage 1  STUB -> kernels                                         NDB
   v1/v1_detect.cu          stage 2  STUB -> kernels                                         NDB
-  v1/v1_describe.cu        stage 3  (LCK's kernel; add v1_describe_dev here)                LCK
-  v1/v1_match.cu           stage 4  (LCK's kernel; add v1_match_dev here)                   LCK
-  v1/v1_lck_adapters.cu    TEMPORARY wrappers for stages 3-4; LCK deletes it on D1          LCK
+  v1/v1_describe.cu        stage 3  kernel + own scan compaction (done 10/12)                LCK
+  v1/v1_match.cu           stage 4  kernel + scan compaction (done 10/12)                   LCK
+  (v1/v1_lck_adapters.cu   deleted 10/12, c54ded1)
   v1/v1_homography.cu      stage 5  STUB -> kernels                                         DHDH
   v1/v1_warp.cu            stage 6  STUB -> kernel                                          DHDH
   v1/v1_pipline.cu         V1_STAGES + run_v1                                               NDB
@@ -165,13 +182,13 @@ Group08_Final.ipynb        the report skeleton, every TODO has an owner and a da
 
 **How a STUB works.** Each `_dev` function starts with a block between `// ---- STUB` and `// ---- end STUB ----`. It copies its inputs to the host, runs V0 and copies the result back. So `./stitch ... --version 1` already works and verify already passes. Your job: replace that block with kernels and delete it.
 - **Done** means: `grep -rn "STUB" src/v1/` (or `v2/`, `v3/`) shows nothing for your stage, and verify passes.
-- While the stubs are there, the timing of that stage is meaningless (it is the CPU plus copies). That is expected until D2.
+- While the stubs are there, the timing of that stage is meaningless (it is the CPU plus copies). That is expected until the stage is done (tag `v1` is planned for Sat 12/12).
 
 **Rules for writing a stage** (read `src/gpu/gpu_stages.cuh` first, it is short):
-1. Inputs and outputs are **device pointers**. Output sizes are in the comment of each function type. Allocate your scratch buffers inside with `dalloc<T>(n)` and free them with `dfree`.
-2. Never call `cudaMemcpy` host<->device directly. Use `h2d()` / `d2h()`, so the time is counted. Device->device `cudaMemcpy` is fine.
-3. After every launch: `CHECK_LAUNCH();`. If the next step reads results on the host, also `CHECK(cudaDeviceSynchronize())`.
-4. Keep V0's order of results: keypoints sorted (score, y, x); kept keypoints and matches in input order (stable compaction, e.g. `thrust::copy_if`); RANSAC tie = earliest iteration.
+1. Inputs and outputs are **device pointers**. Output sizes are in the comment of each function type. Scratch buffers are yours (decision 10): `dalloc<T>(n)` + `dfree` on every call, or a `static` buffer allocated once and reused. A buffer allocated on every call and never freed leaks on every run.
+2. Never call `cudaMemcpy` host<->device directly. Use `h2d()` / `d2h()`, so the time is counted. Device->device `cudaMemcpy` is fine. `cudaMemset` is not a transfer: do not add its time to `h2d_ms` / `d2h_ms` (the stage clock already counts it).
+3. After every launch: `CHECK_LAUNCH();`. If the next step reads results on the host, also `CHECK(cudaDeviceSynchronize())`. Do not synchronize between kernels on the same stream: they already run in order.
+4. Keep V0's order of results: keypoints sorted (score, y, x); kept keypoints and matches in input order (order-preserving compaction with our own scan, e.g. LCK's `compute_prefix_sum_device`; it counts in `short`, so n <= 32767); RANSAC tie = earliest iteration. No Thrust (decision 9).
 5. Keep V0's float expressions in the same order (same formula, same loop order), so results match.
 6. In stage tables write the function names (`v1_match_dev`), never `V1_STAGES.match`. Global tables in different files have no defined initialization order.
 7. Top of every file: purpose, `Authors:`, `External sources:`. Cite course demos, books and docs you used.
@@ -198,41 +215,51 @@ Locally, without a GPU, `make test` still checks V0 stages 4-6.
 1. Review and push the skeleton. **The skeleton was checked with g++ and a fake CUDA header, not with nvcc.** The first nvcc build on Colab may show small errors. Fix them before anyone else starts.
 2. Send this plan to the group. Ask LCK for `math_cmp.cuh` tonight.
 
-**D1 Wed 09/12**: V1 stage 1 (`src/v1/v1_preprocess.cu`)
-1. Morning: build on Colab, run verify for V1-V4 on small (all should PASS through the stubs). Post "build OK" in the group.
+**D1-D2 (Wed 09/12 - Thu 10/12)**: nothing pushed; the tasks moved to D3-D4 below.
+
+**D3 Fri 11/12**: V1 stage 1 (`src/v1/v1_preprocess.cu`) + start stage 2
+1. Revise this plan, the TODO headers and section 10 after LCK's feedback (done).
 2. Make `gaussian_weights` in `v0_preprocess.cu` non-static, declare it in `v0.cuh`.
 3. Kernels: gray (1 thread/pixel), blur row pass, blur column pass. 2D blocks 32x8. Follow the TODO list in the file header.
-4. `verify.py --version 1 --sizes small` must still PASS.
-5. ~~Update the README build line and the version list~~ done on 08/12.
+4. `verify.py --version 1 --sizes small` must still PASS. Push.
+5. Stage 2: Sobel kernel and the Harris kernels (steps 1-2 of D4).
+6. Delete the old `v1_describe()` / `v1_match()` declarations in `v1.cuh` (LCK deleted the functions).
+7. 22:00: if DHDH has not pushed stage 6, take it over on Sat morning (decision 6).
 
-**D2 Thu 10/12**: V1 stage 2 (`src/v1/v1_detect.cu`)
+**D4 Sat 12/12**: V1 stage 2 (`src/v1/v1_detect.cu`) → tag `v1`
 1. Sobel kernel. Harris: products kernel, box-sum rows kernel, box-sum columns kernel (3 channels), R kernel. 1 thread per pixel each.
-2. NMS kernel with an `atomicAdd` counter into a candidate array (capacity `w*h/4`).
-3. `thrust::sort` of the candidates with V0's comparator (score desc, y asc, x asc). Device->device copy of the first `min(count, MAX_KEYPOINTS)` into `d_kps`. Return the count (one `d2h` of an int).
-4. Evening: when all 6 stages have no STUB, run `verify.py --version 1` (all sizes). ALL PASS → `git tag v1`, push the tag.
-5. Run `bash tools/profile.sh nsys 1` and post the 2 tables in the group. They give the bottleneck numbers for V2-V4.
+2. NMS kernel: `atomicAdd` on a counter, one 64-bit key per corner into a candidate array (a power of 2 long, >= `w*h/4`, so the padding below fits):
+   `key = ((uint64_t)~__float_as_uint(R) << 32) | ((uint64_t)y << 16) | x`.
+   R > 0, so the float bits grow with R and `~` turns that into "high score first". Ascending keys = score desc, y asc, x asc = V0's comparator. Keys are unique.
+3. Our own bitonic sort of the keys (decision 9): pad to the next power of 2 with `UINT64_MAX` (`cudaMemset` with `0xFF`), one kernel launch per (k, j) step. Fallback only if late: `thrust::sort` on the same keys, stated in the notebook.
+4. Decode kernel: the first `min(count, MAX_KEYPOINTS)` keys → `d_kps` (x, y, score from the key). Return the count (one `d2h` of an int).
+5. Evening: when all 6 stages have no STUB, run `verify.py --version 1` (all sizes). ALL PASS → `git tag v1`, push the tag.
+6. Run `bash tools/profile.sh nsys 1` and post the 2 tables in the group. They give the bottleneck numbers for V2-V4.
 
-**D3 Fri 11/12**: V3 stage 1 (`src/v3/v3_preprocess.cu`)
-1. `__constant__ float c_gauss[5]` + `cudaMemcpyToSymbol` (once).
-2. Row pass with a shared tile `[8][32 + 4]`, column pass with `[8 + 4][32]`, clamped halo loads, `__syncthreads()`.
-3. Verify V3 on small.
+**D5 Sun 13/12**: V3 (`src/v3/v3_preprocess.cu`, `src/v3/v3_detect.cu`) → tag `v3`
+1. Blur: `__constant__ float c_gauss[5]` + `cudaMemcpyToSymbol` (once). Row pass with a shared tile `[8][32 + 4]`, column pass with `[8 + 4][32]`, clamped halo loads, `__syncthreads()`.
+2. Tiled Sobel (1-pixel halo). Fused Harris: products + window sums + R from one shared tile (2-pixel halo). Keep V0's summation order. NMS + sort: V1's.
+3. `verify.py --version 3` ALL PASS → `git tag v3`. Profiles: `profile.sh ncu 2 'v1_blur|v1_harris'` and `profile.sh ncu 3 'v3_blur|v3_harris'`.
+4. Compare V3 with V1 by **kernel time** (ncu / nsys, the `compute` column), not by stage time. In the round-trip pipeline, stages 1-2 also copy the RGB image and the blurred image, and those copies hide the tiling gain (LCK measured ~0.85 ms for the blur copies alone at small). The report says: V3 makes the kernels faster, V4 removes the copies.
 
-**D4 Sat 12/12**: V3 stage 2 (`src/v3/v3_detect.cu`) + freeze
-1. Tiled Sobel (1-pixel halo). Fused Harris: products + window sums + R from one shared tile (2-pixel halo). Keep V0's summation order.
-2. Before 17:00: `verify.py --version 3` ALL PASS → `git tag v3`. Profiles: `profile.sh ncu 2 'v1_blur|v1_harris'` and `profile.sh ncu 3 'v3_blur|v3_harris'`.
-3. **18:00 freeze**: tag `final` on the commit everyone agrees on.
-4. 18:00-21:00: fresh Colab GPU session. Run the notebook from the top through section 7 (benchmark: about 10-20 min, mostly V0 at the large size; time it on D2) and all `profile.sh` cells. Download `results/` to the shared Drive. Write down the GPU name and the CUDA version for the README.
+**D6 Mon 14/12**: freeze + measure
+1. **12:00 freeze**: tag `final` on the commit everyone agrees on.
+2. 13:00-17:00: fresh Colab GPU session. Run the notebook from the top through section 7 (benchmark: about 10-20 min, mostly V0 at the large size) and all `profile.sh` cells. Download `results/` to the shared Drive. Write down the GPU name and the CUDA version for the README.
+3. Evening: notebook sections 1 (contribution table, from `git log --author`), 2, 3.
 
-**D5 Sun 13/12**: notebook sections 1 (contribution table, from `git log --author`), 2, 3, 9, 10; README final (setup, CUDA version, build, run examples, versions, hardware, expected output, video link placeholder).
+**D7 Tue 15/12**
+1. Sections 9 and 10; README final (setup, CUDA version, build, run examples, versions, hardware, expected output).
+2. Video part "problem overview + approach" (4-6 min), raw file on Drive by 17:00.
+3. 21:00: put the video link in the notebook and the README. 22:00: fresh Colab, Runtime → Run all. Check there are no errors and no `TODO` left. Save the notebook with outputs. File → Print → PDF.
 
-**D6 Mon 14/12**
-1. 09:00 fresh Colab, Runtime → Run all. Check there are no errors and no `TODO` left. Save the notebook with outputs. File → Print → PDF.
-2. Video part "problem overview + approach" (4-6 min).
-3. Evening: put the video link in the notebook and the README, `make submission`, unzip the zip into a new folder, check that it builds.
+**D8 Wed 16/12**: `make submission`, unzip the zip into a new folder, check that it builds, upload to Moodle.
+
 
 ### 5.2 LCK
 
 **D0 Tue 08/12 (tonight, 5 min)**: commit and push `src/core/math_cmp.cuh`. A fresh clone does not build without it. If nothing uses it, remove the two `#include` lines instead.
+
+**Status 11/12:** D0 and D1 done on 10/12 (40ec6bd, c54ded1, 4cfb69a), with your own scan instead of Thrust. The D1 list below stays for the record.
 
 **D1 Wed 09/12**: V1 stages 3-4 as `_dev` functions + benchmark script
 1. In `v1_describe.cu`, add `int v1_describe_dev(...)` (signature in `src/v1/v1.cuh`):
@@ -253,32 +280,40 @@ Locally, without a GPU, `make test` still checks V0 stages 4-6.
    The notebook expects these columns: `gpu,version,pair,size,w,h,runs,pre,det,desc,match,homo,warp,e2e_avg,e2e_min,h2d,d2h,compute`.
 6. `verify.py --version 1 --sizes small` PASS, push.
 
-**D2 Thu 10/12**: start V2 (`src/v2/v2_match.cu`). Follow the TODO list in the file:
-- one block = T threads, T = `opt.match_block_size.x`;
-- each thread loads one B descriptor of the tile into `extern __shared__ Descriptor tile[]`, then `__syncthreads()`;
-- compare with the T descriptors in the tile, then `__syncthreads()` before the next tile;
-- threads with `index >= nA` must still load and reach `__syncthreads()`.
+**D3 Fri 11/12**: fixes from the review of c54ded1, then V2
+1. `v1_match.cu`: `dfree(d_tmp)` and `dfree(d_keep)`. Today every run leaks both.
+2. Both files: remove the `GpuClock` around `cudaMemset` (a memset is not a transfer, rule 2 of section 4).
+3. Remove `cudaDeviceSynchronize()` between kernels on the same stream (rule 3); keep `CHECK_LAUNCH()`.
+4. Optional (decision 10): BRIEF pattern in `__constant__` (one `cudaMemcpyToSymbol`, no `h2d` per call); `static` scratch buffers; block sums of the scan on the GPU instead of the host round trip.
+5. File headers (rule 7) on both files; cite the source of the Hillis-Steele scan.
+6. `verify.py --version 1 --sizes small`: post the result in the group.
+7. Start V2 (`src/v2/v2_match.cu`). Follow the TODO list in the file:
+   - one block = T threads, T = `opt.match_block_size.x`;
+   - each thread loads one B descriptor of the tile into `extern __shared__ Descriptor tile[]`, then `__syncthreads()`;
+   - compare with the T descriptors in the tile, then `__syncthreads()` before the next tile;
+   - threads with `index >= nA` must still load and reach `__syncthreads()`.
 
-If DHDH is stuck on RANSAC by 16:00, help (you are the fallback owner, decision 6).
+**D4 Sat 12/12**: finish V2. `verify.py --version 2` ALL PASS → `git tag v2`. Profiles: `profile.sh ncu 1 v1_match` and `profile.sh ncu 2 v2_match`; compare memory throughput and DRAM bytes. Try T = 64 / 128 / 256 on medium and keep the best as the default (write the numbers in the notebook).
+If DHDH has not pushed stage 6 by Fri 22:00, you take stage 5 (RANSAC) today (decision 6, section 5.3 D4).
 
-**D3 Fri 11/12**: finish V2. `verify.py --version 2` ALL PASS → `git tag v2`. Profiles: `profile.sh ncu 1 v1_match` and `profile.sh ncu 2 v2_match`; compare memory throughput and DRAM bytes. Try T = 64 / 128 / 256 on medium and keep the best as the default (write the numbers in the notebook).
-
-**D4 Sat 12/12**: notebook section 7 cells:
+**D5 Sun 13/12**: notebook section 7 cells:
 - speedup table vs V0 and vs the previous version, every size;
 - chart 1: grouped bars of speedup vs V0, one group per size, log y axis;
 - chart 2: stacked per-stage time of every version at medium, plus copies as an extra segment;
 - chart 3: per-stage breakdown of the best version at the 3 sizes.
-Test the cells on a partial CSV from D2-D3. The final numbers come from NDB's run at 18:00.
+Test the cells on a partial CSV. The final numbers come from NDB's run on Mon 14/12 afternoon.
 
-**D5 Sun 13/12**: sections 5 (stages 3-4 rows + text), 6.1 (V2, the five parts a-e), 7 (text). Slides (12-15): problem, pipeline, methods, V1 mapping, V2/V3/V4 (one slide each: bottleneck → idea → result), final charts, gallery, lessons.
+**D6 Mon 14/12** (after the 12:00 freeze and NDB's run): sections 5 (stages 3-4 rows + text), 6.1 (V2, the five parts a-e), 7 (text). In 7, use the describe result: in the round trip, the blur upload costs more than the describe kernel, so V1 describe loses to V0 at large; give these numbers to DHDH for 6.3. Slides (12-15): problem, pipeline, methods, V1 mapping, V2/V3/V4 (one slide each: bottleneck → idea → result), final charts, gallery, lessons.
 
-**D6 Mon 14/12**: record "performance results and analysis" (6-9 min) + your V2 part of "key optimizations". Check the charts and the text against the outputs.
+**D7 Tue 15/12**: record "performance results and analysis" (6-9 min) + your V2 part of "key optimizations", raw file on Drive by 17:00. Check the charts and the text against the outputs.
 
 ### 5.3 DHDH
 
 **D0 Tue 08/12**: read this plan, `src/gpu/gpu_stages.cuh`, `src/v4/v4_pipeline.cu` and `tools/verify.py`. Build on Colab and run `python tools/verify.py --version 1 --sizes small`. It must say ALL PASS (stubs). Reply in the group that it works.
 
-**D1 Wed 09/12**: V1 stage 6 (`src/v1/v1_warp.cu`)
+**Status 11/12:** nothing pushed since 08/12, and the stage 6 checkpoint (Wed 09/12) is missed. Decision 6 is applied: if stage 6 is not pushed by **Fri 11/12 22:00**, NDB takes stage 6 and LCK takes stage 5 on Sat 12/12, and you start at D5 below (V4 + notebook).
+
+**D3 Fri 11/12**: V1 stage 6 (`src/v1/v1_warp.cu`), push by 22:00
 1. The canvas is already computed on the host (`make_warp_canvas`). Pass the `WarpCanvas` struct **by value** to the kernel.
 2. Kernel: 2D grid over `canvas.W x canvas.H`, 32x8 threads. The body is the body of the V0 double loop in `v0_warp.cu`:
    - `map_point` with `canvas.Hinv` (double);
@@ -288,30 +323,28 @@ Test the cells on a partial CSV from D2-D3. The final numbers come from NDB's ru
    Write `map_point` and `to_u8` as `__device__` functions.
 3. Delete the STUB. `verify.py --version 1 --sizes small`: image max diff should be 0 or 1.
 
-**D2 Thu 10/12**: V1 stage 5 (`src/v1/v1_homography.cu`)
+**D4 Sat 12/12**: V1 stage 5 (`src/v1/v1_homography.cu`), push by 18:00 so NDB can tag `v1`
 1. Create `src/helper/homography_math.cuh`. Move `map_point`, `solve8`, `dlt_rows`, `solve_h4` there from `v0_homography.cu` as `__host__ __device__ inline` (use `fabs`, not `std::fabs`). `v0_homography.cu` includes it. Run `make test`: it must still pass.
 2. Split the refit out of `v0_homography` into a public `v0_refit_homography(kpA, kpB, matches, best_H, H_out, inliers)` (declared in `v0.cuh`). `v0_homography` calls it, so V0 does not change.
-3. GPU, in this order:
+3. GPU, in this order (scratch buffers may be `static`, decision 10):
    - `make_ransac_samples` on the host, `h2d` the samples;
    - gather kernel: 1 thread per match → `float4 {xb, yb, xa, ya}`;
    - RANSAC kernel: 1 thread per iteration → `count[it]`, `H[it]`;
    - `d2h` both arrays and pick the best on the host (largest count, ties → smallest `it`);
    - `d2h` the kept keypoints + matches and call `v0_refit_homography`.
-4. Delete the STUB. `verify.py --version 1` → inliers equal, H corners < 0.5 px. Push before 20:00 so NDB can tag `v1`.
+4. Delete the STUB. `verify.py --version 1` → inliers equal, H corners < 0.5 px.
+5. Optional, only after verify passes (decision 9): pick the best iteration on the GPU with your own max-reduction (largest count, tie → smallest `it`). Then only one H and its count come back instead of 1000 ints + 9000 doubles.
 
-**D3 Fri 11/12**: V4 (`src/v4/v4_pipeline.cu`)
+**D5 Sun 13/12**: V4 (`src/v4/v4_pipeline.cu`) → tag `v4`
 1. The baseline residency already works. Run `verify.py --version 4 --sizes small` and compare the `copies H2D / D2H` lines of `--version 3` and `--version 4` on medium.
-2. Pinned memory: 3 static pinned buffers (`cudaMallocHost`, grow if needed) for A, B and the panorama. Upload from them and download into them. The warm-up run pays for `cudaMallocHost`; the timed runs do not.
-3. `verify.py --version 4` ALL PASS.
+2. Pinned memory: 3 static pinned buffers (`cudaMallocHost`, grow if needed) for A, B and the panorama. Upload from them and download into them. The warm-up run pays for `cudaMallocHost`; the timed runs do not. Synchronous `h2d` / `d2h` from pinned memory is enough: no streams, no async copies (section 1).
+3. After NDB tags `v3`: `verify.py --version 4` ALL PASS → `git tag v4`. Profiles: `profile.sh nsys 3` and `profile.sh nsys 4` (memcpy count, size and time; kernel totals).
+4. Write the video script (who says what, which commands the demo runs, a timing for each part).
 
-**D4 Sat 12/12**:
-1. After NDB tags `v3`: re-run verify V4 → `git tag v4`. Profiles: `profile.sh nsys 3` and `profile.sh nsys 4` (memcpy count, size and time; kernel totals).
-2. Streams only if everything above was done before 12:00, and only after talking to NDB (it changes the interface).
-3. Write the video script (who says what, which commands the demo runs, a timing for each part).
+**D6 Mon 14/12** (after the 12:00 freeze and NDB's run): notebook sections 4 (V0, short, from the midterm), 5 (stages 5-6 rows + text), 6.3 (V4, the five parts a-e), 8 (gallery captions + why the `challenging` pair fails: low texture, moving clouds, inlier ratio from the output).
+The main argument of 6.3 is the per-stage time of V3 vs V4. Stage 3 at large is the clearest case: in the round trip, describe uploads the whole blurred image (2 x 33 MB) for about 2000 keypoints and loses to V0 (LCK's measurement); in V4 it copies nothing. Use the numbers from NDB's run, not from LCK's machine.
 
-**D5 Sun 13/12**: notebook sections 4 (V0, short, from the midterm), 5 (stages 5-6 rows + text), 6.3 (V4, the five parts a-e), 8 (gallery captions + why the `challenging` pair fails: low texture, moving clouds, inlier ratio from the output).
-
-**D6 Mon 14/12**: record the live demo (6-9 min): build, run V0 and V4 on one pair, show the timing table, run verify, show the panorama. Then your V4 part of "key optimizations". Edit the whole video (20-30 min total), upload it to YouTube as **Unlisted** by 20:00, send the link to NDB.
+**D7 Tue 15/12**: record the live demo (6-9 min): build, run V0 and V4 on one pair, show the timing table, run verify, show the panorama. Then your V4 part of "key optimizations". Join all the parts (raw files on Drive by 17:00), upload to YouTube as **Unlisted** by 21:00, send the link to NDB.
 
 ---
 
@@ -320,10 +353,10 @@ Test the cells on a partial CSV from D2-D3. The final numbers come from NDB's ru
 - Each version builds on the previous one. No removed optimization without a written reason.
 - No tag without `verify.py` ALL PASS on all sizes.
 - **Never edit numbers or images by hand.** Every number in the notebook text must be visible in an output cell. Fabricated results give a zero.
-- All timings in the comparison: one GPU, one Colab session (NDB's run, D4 evening). Print the GPU name.
+- All timings in the comparison: one GPU, one Colab session (NDB's run, Mon 14/12 afternoon). Print the GPU name.
 - Cite every external source in the file header and in section 10. One AI-use line per member.
-- After the freeze (Sat 18:00): only bug fixes that make verify pass. No new ideas.
-- Everyone must be able to explain every stage and every version at the defence. Read the others' kernels on D5.
+- After the freeze (Mon 14/12 12:00): only bug fixes that make verify pass. No new ideas.
+- Everyone must be able to explain every stage and every version at the defence. Read the others' kernels on Mon 14/12.
 
 ## 7. Video plan (20-30 min)
 
@@ -334,9 +367,9 @@ Test the cells on a partial CSV from D2-D3. The final numbers come from NDB's ru
 | Performance results and analysis | 6-9 min | LCK |
 | Key optimizations and lessons learned | 4-6 min | all: V2 LCK, V3 NDB, V4 DHDH (~1.5-2 min each) |
 
-Record with screen + voice (OBS or Google Meet recording). Each person records their own part on D6 afternoon and uploads the raw file to Drive by 17:00. DHDH joins the parts.
+Record with screen + voice (OBS or Google Meet recording). Each person records their own part on Tue 15/12 and uploads the raw file to Drive by 17:00. DHDH joins the parts and uploads by 21:00.
 
-## 8. Submission checklist (D6)
+## 8. Submission checklist (Tue 15/12 - Wed 16/12)
 
 - [ ] `Group08_Final.ipynb` runs with Run all on a fresh Colab GPU, outputs saved, no `TODO` left
 - [ ] PDF export of the notebook
@@ -350,27 +383,36 @@ Record with screen + voice (OBS or Google Meet recording). Each person records t
 
 | Risk | Sign | What we do |
 |---|---|---|
-| The skeleton does not build with nvcc | D1 morning, NDB's first build | NDB fixes it before 10:00; others start reading the V0 code of their stage |
+| The skeleton does not build with nvcc | ~~D1 morning~~ | Resolved: LCK built and ran V1 on 10/12 |
 | Colab GPU quota runs out | "cannot connect to GPU" | Use another member's account; the final benchmark needs one session of ~1 h only |
 | GPU result differs from V0 by float rounding | verify FAIL by 1-2 counts | Check that you use the same formula order. Last resort: build with `-fmad=false`, and say so in the notebook |
-| RANSAC kernel late | no push by Thu 20:00 | LCK takes it over (decision 6); NDB tags `v1` with whatever passes |
+| RANSAC kernel late | no push by Sat 18:00 | LCK takes it over (decision 6); NDB tags `v1` with whatever passes |
+| DHDH unreachable | stage 6 not pushed by Fri 11/12 22:00 | Decision 6 (applied 11/12): NDB takes stage 6, LCK stage 5. If V4 has no owner by Sun 12:00, NDB does V4 (baseline + pinned is small) or decision 7 stops at V3 |
 | A member disappears | missed checkpoint + no message for 12 h | Fallback owner (decision 6) takes the task; the contribution table shows it |
-| Benchmark run too long | > 60 min | `--runs 5` stays; drop nothing. Start it right at 18:00 |
+| Benchmark run too long | > 60 min | `--runs 5` stays; drop nothing. Start it right at 13:00 |
 
 ## 10. Progress (update every evening at 22:00)
 
 | Day | NDB | LCK | DHDH |
 |---|---|---|---|
 | D0 Tue 08/12 | Skeleton, verify.py, profile.sh, notebook skeleton, `make test` fixed: done locally, **not built with nvcc yet** | `math_cmp.cuh`: open | read the plan: open |
-| D1 Wed 09/12 | | | |
-| D2 Thu 10/12 | | | |
-| D3 Fri 11/12 | | | |
+| D1 Wed 09/12 | nothing pushed | nothing pushed | nothing pushed (stage 6 checkpoint missed) |
+| D2 Thu 10/12 | nothing pushed | `v1_describe_dev` + `v1_match_dev` with own scan compaction, no Thrust; adapters deleted (c54ded1). Benchmark script (4cfb69a). `math_cmp.cuh` includes removed (40ec6bd). Reported: V1 describe at large ~2x slower than V0, mostly the blur upload; match ~1 ms (kernel ~0.7 ms) | nothing pushed |
+| D3 Fri 11/12 | Plan revised after LCK's feedback: decisions 9-10, cuts, calendar to 16/12, sections 5-10, TODO headers | | |
 | D4 Sat 12/12 | | | |
 | D5 Sun 13/12 | | | |
 | D6 Mon 14/12 | | | |
+| D7 Tue 15/12 | | | |
+| D8 Wed 16/12 | | | |
 
 **Open issues**
-1. `src/core/math_cmp.cuh` is not in Git: a fresh clone does not build (LCK, D0).
-2. **Done (08/12).** Midterm notebook and midterm-only tools deleted; README rewritten for the final (versions, build, verify, profile, layout). Left in the README: CUDA version, GPU line, video link (NDB, D4/D6).
+1. **Done (10/12, 40ec6bd).** `src/core/math_cmp.cuh` is no longer included; a fresh clone builds.
+2. **Done (08/12).** Midterm notebook and midterm-only tools deleted; README rewritten for the final (versions, build, verify, profile, layout). Left in the README: CUDA version, GPU line, video link (NDB, Mon 14/12 - Tue 15/12).
 3. The default block size was 1 thread per block (`--describe-bs/--match-bs`); NDB changed it to 256 in `main.cu`. LCK: choose the real default from the D3 measurements.
 4. `--debug DIR` writes debug images for V0 only. GPU versions ignore it (fine for the report).
+5. `v1_match.cu` never frees `d_tmp` and `d_keep`: a leak on every run (LCK, Fri 11/12).
+6. `v1_describe.cu` and `v1_match.cu` add the `cudaMemset` time to `h2d_ms`, so the transfer column is too large (LCK, Fri 11/12).
+7. LCK's scan counts in `short`: fine for stages 3-4 (n <= 2000), not usable for the NMS candidates (up to `w*h/4`). Stage 2 uses a sort instead.
+8. `v1.cuh` still declares the deleted host functions `v1_describe()` / `v1_match()` (NDB, Fri 11/12).
+9. DHDH: no commit since 08/12. Decision 6 deadline for stage 6: Fri 11/12 22:00.
+10. `v2_match.cu` TODO header still says D3-D4; the new date is Sat 12/12 (section 5.2). Left as is because LCK is editing the file.

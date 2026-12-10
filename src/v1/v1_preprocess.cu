@@ -3,7 +3,7 @@
  * Authors: NDB
  * External sources: none
  *
- * TODO(NDB, D1 = Wed 9/12):
+ * TODO(NDB, Fri 11/12; was Wed 9/12). Fallback owner: LCK.
  *   1. kernel v1_gray_kernel: 1 thread per pixel, gray = 0.299 R + 0.587 G + 0.114 B
  *      (same float expression and order as v0_grayscale, so the result is identical).
  *   2. Gaussian weights: compute on the host with the SAME code as v0 (make

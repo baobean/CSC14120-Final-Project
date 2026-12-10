@@ -3,7 +3,8 @@
  * Authors: DHDH
  * External sources: none (same method as v0_warp.cu)
  *
- * TODO(DHDH, D1 = Wed 9/12). Fallback owner: NDB.
+ * TODO(DHDH, Fri 11/12 22:00; was Wed 9/12). Fallback owner: NDB, who takes it over if it
+ * is not pushed by then (EMERGENCY_PLAN.md decision 6).
  *   1. The canvas (size, offset tx/ty, Hinv, overlap) is already computed on the host by
  *      make_warp_canvas (gpu/gpu_pipeline.cu); pass the WarpCanvas struct BY VALUE to the kernel.
  *   2. v1_warp_kernel: 2D grid over the canvas (canvas.W x canvas.H), 32x8 threads.

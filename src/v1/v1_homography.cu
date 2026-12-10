@@ -3,7 +3,9 @@
  * Authors: DHDH
  * External sources: none (same method as v0_homography.cu)
  *
- * TODO(DHDH, D2 = Thu 10/12). Fallback owner: LCK.
+ * TODO(DHDH, Sat 12/12 18:00; was Thu 10/12). Fallback owner: LCK, who takes it over on
+ * Sat 12/12 if stage 6 is not pushed by Fri 11/12 22:00 (EMERGENCY_PLAN.md decision 6).
+ * Scratch buffers (samples, d_count, d_H) may be static: allocate once, reuse (decision 10).
  *   1. Shared math: move map_point, solve8, dlt_rows, solve_h4 from v0_homography.cu into a
  *      new header src/helper/homography_math.cuh as `__host__ __device__ inline` functions
  *      (use fabs, not std::fabs). v0_homography.cu includes it, so V0 and V1 run the SAME code.
@@ -16,6 +18,8 @@
  *      double like V0). Write d_count[it] and d_H[it*9 .. it*9+8].
  *   5. d2h d_count and d_H (1000 ints + 9000 doubles, small). On the host pick the max count;
  *      on a tie the SMALLER it wins (V0 rule: strictly greater).
+ *      Optional, only after verify passes (decision 9): pick the best on the GPU with our own
+ *      max-reduction (same tie rule) and d2h only that H and its count.
  *   6. Refit on the host: split v0_homography.cu so the refit part is a public function, e.g.
  *        bool v0_refit_homography(kpA, kpB, matches, const Homography& best,
  *                                 Homography& H_out, int& inliers);   // declare in v0.cuh
