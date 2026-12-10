@@ -18,7 +18,9 @@ void v0_grayscale(const ImageRGB& in, ImageF& gray) {
 }
 
 // 1D Gaussian weights for offsets -BLUR_RADIUS..BLUR_RADIUS, normalized to sum 1.
-static void gaussian_weights(float k[2 * BLUR_RADIUS + 1]) {
+// Not static: V1 and V3 take their weights from here, so every version blurs with the
+// same 5 floats.
+void gaussian_weights(float k[2 * BLUR_RADIUS + 1]) {
     float sum = 0.0f;
     for (int i = -BLUR_RADIUS; i <= BLUR_RADIUS; i++) {
         k[i + BLUR_RADIUS] = std::exp(-(float)(i * i) / (2.0f * BLUR_SIGMA * BLUR_SIGMA));

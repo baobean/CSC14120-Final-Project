@@ -14,6 +14,8 @@ void v0_grayscale(const ImageRGB& in, ImageF& gray);
 // Separable 5x5 Gaussian (sigma = BLUR_SIGMA): row pass, then column pass.
 // Pixels outside the image are clamped to the nearest edge pixel.
 void v0_gaussian_blur(const ImageF& in, ImageF& out);
+// The 2 * BLUR_RADIUS + 1 normalized weights of the blur (also used by V1 and V3).
+void gaussian_weights(float k[2 * BLUR_RADIUS + 1]);
 
 // ---- Stage 2: keypoint detection (Đỗ Bảo, v0_detect.cpp) ----
 // 3x3 Sobel gradients, clamped border.

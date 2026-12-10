@@ -189,7 +189,7 @@ Group08_Final.ipynb        the report skeleton, every TODO has an owner and a da
 2. Never call `cudaMemcpy` host<->device directly. Use `h2d()` / `d2h()`, so the time is counted. Device->device `cudaMemcpy` is fine. `cudaMemset` is not a transfer: do not add its time to `h2d_ms` / `d2h_ms` (the stage clock already counts it).
 3. After every launch: `CHECK_LAUNCH();`. If the next step reads results on the host, also `CHECK(cudaDeviceSynchronize())`. Do not synchronize between kernels on the same stream: they already run in order.
 4. Keep V0's order of results: keypoints sorted (score, y, x); kept keypoints and matches in input order (order-preserving compaction with our own scan, e.g. LCK's `compute_prefix_sum_device`; it counts in `short`, so n <= 32767); RANSAC tie = earliest iteration. No Thrust (decision 9).
-5. Keep V0's float expressions in the same order (same formula, same loop order), so results match.
+5. Keep V0's float expressions in the same order (same formula, same loop order), so results match. nvcc fuses `a * b + c` into one FMA (one rounding instead of V0's two): where the result must match V0 exactly, use `__fmul_rn` / `__fadd_rn` / `__fsub_rn` (double: `__dmul_rn` / `__dadd_rn`), which are never fused. Stages 1-2 do this and match V0 bit for bit (see `v1_detect.cu`).
 6. In stage tables write the function names (`v1_match_dev`), never `V1_STAGES.match`. Global tables in different files have no defined initialization order.
 7. Top of every file: purpose, `Authors:`, `External sources:`. Cite course demos, books and docs you used.
 
@@ -239,7 +239,7 @@ Locally, without a GPU, `make test` still checks V0 stages 4-6.
 **D5 Sun 13/12**: V3 (`src/v3/v3_preprocess.cu`, `src/v3/v3_detect.cu`) → tag `v3`
 1. Blur: `__constant__ float c_gauss[5]` + `cudaMemcpyToSymbol` (once). Row pass with a shared tile `[8][32 + 4]`, column pass with `[8 + 4][32]`, clamped halo loads, `__syncthreads()`.
 2. Tiled Sobel (1-pixel halo). Fused Harris: products + window sums + R from one shared tile (2-pixel halo). Keep V0's summation order. NMS + sort: V1's.
-3. `verify.py --version 3` ALL PASS → `git tag v3`. Profiles: `profile.sh ncu 2 'v1_blur|v1_harris'` and `profile.sh ncu 3 'v3_blur|v3_harris'`.
+3. `verify.py --version 3` ALL PASS → `git tag v3`. Profiles (notebook cell of 6.2): `profile.sh nsys 2` and `nsys 3` (time of every kernel), then `ncu` on pairs of kernels, because `ncu` profiles only the first 2 matching launches: `ncu 2 'v1_blur_(row|col)'`, `ncu 3 'v3_blur_(row|col)'`, `ncu 2 'v1_boxsum_(row|col)'`, `ncu 3 'v3_(sobel|harris)'`.
 4. Compare V3 with V1 by **kernel time** (ncu / nsys, the `compute` column), not by stage time. In the round-trip pipeline, stages 1-2 also copy the RGB image and the blurred image, and those copies hide the tiling gain (LCK measured ~0.85 ms for the blur copies alone at small). The report says: V3 makes the kernels faster, V4 removes the copies.
 
 **D6 Mon 14/12**: freeze + measure
@@ -398,7 +398,7 @@ Record with screen + voice (OBS or Google Meet recording). Each person records t
 | D0 Tue 08/12 | Skeleton, verify.py, profile.sh, notebook skeleton, `make test` fixed: done locally, **not built with nvcc yet** | `math_cmp.cuh`: open | read the plan: open |
 | D1 Wed 09/12 | nothing pushed | nothing pushed | nothing pushed (stage 6 checkpoint missed) |
 | D2 Thu 10/12 | nothing pushed | `v1_describe_dev` + `v1_match_dev` with own scan compaction, no Thrust; adapters deleted (c54ded1). Benchmark script (4cfb69a). `math_cmp.cuh` includes removed (40ec6bd). Reported: V1 describe at large ~2x slower than V0, mostly the blur upload; match ~1 ms (kernel ~0.7 ms) | nothing pushed |
-| D3 Fri 11/12 | Plan revised after LCK's feedback: decisions 9-10, cuts, calendar to 16/12, sections 5-10, TODO headers | | |
+| D3 Fri 11/12 | Plan revised after LCK's feedback: decisions 9-10, cuts, calendar to 16/12, sections 5-10, TODO headers (fa1c062). **V1 stages 1-2 and V3 stages 1-2 written, no STUB left in them** (gray, separable blur; Sobel, Harris, NMS + 64-bit keys, own bitonic sort; V3 tiles + halo, `__constant__` weights, fused Harris). Builds with nvcc 12.6 (sm_75). Not run on a GPU yet: checked on the CPU with a fake CUDA runtime (every block run with real threads + a barrier for `__syncthreads`): gray, blur, keypoints identical to V0 bit for bit on 2 real 1280x720 images, a 333x187 crop, a 7x5 image and a flat image; every device buffer freed. Notebook: sections 2, 3, 5 (stages 1-2), 6.2 b-c, 9 (limitations, next), 10 (sources) | | |
 | D4 Sat 12/12 | | | |
 | D5 Sun 13/12 | | | |
 | D6 Mon 14/12 | | | |
@@ -413,6 +413,7 @@ Record with screen + voice (OBS or Google Meet recording). Each person records t
 5. `v1_match.cu` never frees `d_tmp` and `d_keep`: a leak on every run (LCK, Fri 11/12).
 6. `v1_describe.cu` and `v1_match.cu` add the `cudaMemset` time to `h2d_ms`, so the transfer column is too large (LCK, Fri 11/12).
 7. LCK's scan counts in `short`: fine for stages 3-4 (n <= 2000), not usable for the NMS candidates (up to `w*h/4`). Stage 2 uses a sort instead.
-8. `v1.cuh` still declares the deleted host functions `v1_describe()` / `v1_match()` (NDB, Fri 11/12).
+8. **Done (11/12).** `v1.cuh` no longer declares the deleted host functions `v1_describe()` / `v1_match()`.
+11. V1/V3 stages 1-2 still have to pass `verify.py --version 1` / `--version 3` on a real GPU (NDB, Colab, Sat 12/12).
 9. DHDH: no commit since 08/12. Decision 6 deadline for stage 6: Fri 11/12 22:00.
 10. `v2_match.cu` TODO header still says D3-D4; the new date is Sat 12/12 (section 5.2). Left as is because LCK is editing the file.

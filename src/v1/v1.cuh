@@ -42,9 +42,10 @@ void v1_warp_blend_dev(const uint8_t* d_A, const uint8_t* d_B, int w, int h,
 // The V1 table (v1_pipline.cu). V2 and V3 copy it and change their own stages.
 extern const GpuStages V1_STAGES;
 
-// ---- LCK's first V1 code (host vectors in and out, v1_describe.cu / v1_match.cu) ----
-// Used only by v1_lck_adapters.cu until LCK moves the kernels into the _dev functions above.
-void v1_describe(const ImageF& blurred, const std::vector<Keypoint>& kps,
-                 std::vector<Keypoint>& kept, std::vector<Descriptor>& desc, dim3 blockSize);
-void v1_match(const std::vector<Descriptor>& descA, const std::vector<Descriptor>& descB,
-              std::vector<Match>& matches, dim3 blockSize);
+// ---- V1 steps that V3 reuses (NDB). Host functions that launch V1 kernels, so V3 can
+// call them from another .cu file without relocatable device code. ----
+// Stage 1 step: d_gray = 0.299 R + 0.587 G + 0.114 B, 1 thread per pixel.
+void v1_grayscale_launch(const uint8_t* d_rgb, int w, int h, float* d_gray);
+// Stage 2 steps after the Harris response: 3x3 NMS + sort + top K into d_kps, in V0's order.
+// Returns the number of keypoints written (at most MAX_KEYPOINTS).
+int v1_select_keypoints(const float* d_R, int w, int h, Keypoint* d_kps);
