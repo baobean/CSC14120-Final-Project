@@ -34,7 +34,7 @@ void v0_describe(const ImageF& blurred, const std::vector<Keypoint>& kps,
 
                 kept.reserve(new_size);
             }
-           
+            
             kept.push_back(kps[i]);
         }
     }
@@ -55,5 +55,4 @@ void v0_describe(const ImageF& blurred, const std::vector<Keypoint>& kps,
             }
         }
     }
-    
 }

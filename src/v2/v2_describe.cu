@@ -4,7 +4,7 @@
 #include "helper/cuda_utils.cuh"
 #include "core/common.cuh"
 #include "helper/brief_pattern.cuh"
-#include "core/math_cmp.cuh"
+
 
 __global__ void v2_check_valid(const Keypoint* kps, bool* keep, int width, int height, int n){
     int index = threadIdx.x + blockDim.x * blockIdx.x, half_patch_width = BRIEF_PATCH / 2;
