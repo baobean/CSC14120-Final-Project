@@ -39,7 +39,7 @@ The Makefile runs the same command and a few helpers:
 make                          # build ./stitch (same nvcc command as above)
 make clean
 make test                     # unit tests of V0 stages 4-6 (g++, no GPU needed)
-make submission               # Group08_Final.zip = notebook + src/ + tools/ + README.md + Makefile
+make submission               # Group08_Final.zip = notebook + src/ + tools/ + tests/ + README.md + Makefile
 ```
 
 ## Run

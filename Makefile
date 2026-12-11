@@ -3,7 +3,7 @@
 #
 # make                          build ./stitch
 # make clean                    remove it
-# make submission               zip Group08_Final.zip: notebook + src/ + tools/ + README.md + Makefile
+# make submission               zip Group08_Final.zip: notebook + src/ + tools/ + tests/ + README.md + Makefile
 # make test                     unit tests of V0 stages 4-6 with g++ (no GPU needed)
 #
 # -O2 applies to host code too. No -march=native / -fopenmp, so V0 stays a fair
@@ -50,12 +50,13 @@ test:
 	./build/test_homography
 
 # Final package (EMERGENCY_PLAN.md section 8): the notebook saved with all outputs, src/,
-# tools/, README.md and the Makefile. The PDF export and the slides are submitted separately.
+# tools/, tests/ (so make test works from the zip), README.md and the Makefile.
+# The PDF export and the slides are submitted separately.
 submission:
 	@test -f "$(NOTEBOOK)" || { echo "$(NOTEBOOK) not found"; exit 1; }
 	rm -rf .submission Group$(GROUP)_Final.zip
 	mkdir .submission
-	cp -r "$(NOTEBOOK)" src tools README.md Makefile .submission/
+	cp -r "$(NOTEBOOK)" src tools tests README.md Makefile .submission/
 	rm -rf .submission/tools/__pycache__
 	cd .submission && zip -qr ../Group$(GROUP)_Final.zip .
 	rm -rf .submission

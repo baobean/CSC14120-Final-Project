@@ -5,9 +5,8 @@
  *
  * V1 rule (spec 3): every stage on the GPU, straightforward kernels (one thread per pixel,
  * keypoint, match or RANSAC iteration), global memory is fine.
- * Each _dev function starts as a STUB that copies its inputs to the host, runs V0 and copies
- * the result back, so --version 1 works from day 1. The owner replaces the stub body with
- * kernels and deletes the "STUB" line. See EMERGENCY_PLAN.md section 5.
+ * Every stage started as a stub that ran V0 (so --version 1 worked from day 1); since 11/12
+ * all 6 stages are kernels. See EMERGENCY_PLAN.md section 5.
  */
 #pragma once
 
