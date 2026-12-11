@@ -9,16 +9,8 @@
 #include <cmath>
 #include <cstdio>
 
+#include "helper/homography_math.cuh"
 #include "v0.cuh"
-
-// Maps (x, y) with H and divides by w. Returns false if w is ~0 (point at infinity).
-static bool map_point(const double h[9], double x, double y, double& ox, double& oy) {
-    double w = h[6] * x + h[7] * y + h[8];
-    if (std::fabs(w) < 1e-12) return false;
-    ox = (h[0] * x + h[1] * y + h[2]) / w;
-    oy = (h[3] * x + h[4] * y + h[5]) / w;
-    return true;
-}
 
 // Inverse of a 3x3 matrix: adjugate / determinant. Returns false if det is ~0.
 static bool invert3x3(const double m[9], double inv[9]) {

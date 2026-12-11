@@ -43,6 +43,11 @@ void v0_match(const std::vector<Descriptor>& descA, const std::vector<Descriptor
 // Returns false if no valid H was found. `inliers` is counted for the final H.
 bool v0_homography(const std::vector<Keypoint>& kpA, const std::vector<Keypoint>& kpB,
                    const std::vector<Match>& matches, Homography& H_BtoA, int& inliers);
+// The last step of v0_homography, also run by the GPU versions after their RANSAC:
+// least-squares refit of H (in: the best RANSAC H) on its inliers, then `inliers` counted
+// again for the refit H. If the refit fails, H and `inliers` are left as they are.
+void v0_refit_homography(const std::vector<Keypoint>& kpA, const std::vector<Keypoint>& kpB,
+                         const std::vector<Match>& matches, Homography& H, int& inliers);
 
 // ---- Stage 6: warping + blending (Duy Hưng, v0_warp.cpp) ----
 // Inverse warp of B into A's frame (bilinear) + linear blend in the overlap.

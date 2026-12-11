@@ -10,84 +10,22 @@
  *                   19(6), 1997. Implemented from the formulas, no code copied.
  */
 #include <cmath>
-#include <utility>
+#include <vector>
 
+#include "helper/homography_math.cuh"
 #include "helper/ransac_samples.cuh"
 #include "v0.cuh"
-
-// Maps (x, y) with H and divides by w. Returns false if w is ~0 (point at infinity).
-static bool map_point(const Homography& H, double x, double y, double& ox, double& oy) {
-    const double* h = H.h;
-    double w = h[6] * x + h[7] * y + h[8];
-    if (std::fabs(w) < 1e-12) return false;
-    ox = (h[0] * x + h[1] * y + h[2]) / w;
-    oy = (h[3] * x + h[4] * y + h[5]) / w;
-    return true;
-}
-
-// Solves the 8x8 system in the augmented matrix [M | b] (8 rows, 9 columns).
-// Gaussian elimination with partial pivoting, then back substitution.
-// Returns false if a pivot is below 1e-10 (degenerate points, e.g. 3 on one line).
-static bool solve8(double M[8][9], double h[8]) {
-    for (int col = 0; col < 8; col++) {
-        // Partial pivoting: bring the row with the largest |value| in this column up.
-        int piv = col;
-        for (int r = col + 1; r < 8; r++)
-            if (std::fabs(M[r][col]) > std::fabs(M[piv][col])) piv = r;
-        if (std::fabs(M[piv][col]) < 1e-10) return false;
-        if (piv != col)
-            for (int c = 0; c < 9; c++) std::swap(M[col][c], M[piv][c]);
-        // Remove this column from the rows below.
-        for (int r = col + 1; r < 8; r++) {
-            double f = M[r][col] / M[col][col];
-            for (int c = col; c < 9; c++) M[r][c] -= f * M[col][c];
-        }
-    }
-    for (int r = 7; r >= 0; r--) {
-        double s = M[r][8];
-        for (int c = r + 1; c < 8; c++) s -= M[r][c] * h[c];
-        h[r] = s / M[r][r];
-    }
-    return true;
-}
-
-// The 2 equations that one point pair (xb, yb) -> (xa, ya) gives for h (h33 = 1):
-//   [xb yb 1  0  0 0 -xa*xb -xa*yb] h = xa
-//   [ 0  0 0 xb yb 1 -ya*xb -ya*yb] h = ya
-// Each row is 8 coefficients followed by the right-hand side.
-static void dlt_rows(double xb, double yb, double xa, double ya, double r0[9], double r1[9]) {
-    r0[0] = xb; r0[1] = yb; r0[2] = 1; r0[3] = 0;  r0[4] = 0;  r0[5] = 0;
-    r0[6] = -xa * xb; r0[7] = -xa * yb; r0[8] = xa;
-    r1[0] = 0;  r1[1] = 0;  r1[2] = 0; r1[3] = xb; r1[4] = yb; r1[5] = 1;
-    r1[6] = -ya * xb; r1[7] = -ya * yb; r1[8] = ya;
-}
-
-// Solves H exactly from 4 point pairs (xb, yb) -> (xa, ya): an 8x8 system.
-static bool solve_h4(const double xb[4], const double yb[4],
-                     const double xa[4], const double ya[4], Homography& H) {
-    double M[8][9];  // augmented matrix [M | b]
-    for (int i = 0; i < 4; i++) dlt_rows(xb[i], yb[i], xa[i], ya[i], M[2 * i], M[2 * i + 1]);
-    double h[8];
-    if (!solve8(M, h)) return false;
-    for (int i = 0; i < 8; i++) H.h[i] = h[i];
-    H.h[8] = 1.0;
-    return true;
-}
 
 // Number of matches that H maps within RANSAC_THRESH pixels of their partner in A.
 // If `idx` is given, it receives the indexes (into `matches`) of those inliers.
 static int count_inliers(const Homography& H, const std::vector<Keypoint>& kpA,
                          const std::vector<Keypoint>& kpB, const std::vector<Match>& matches,
                          std::vector<int>* idx) {
-    const double thresh2 = RANSAC_THRESH * RANSAC_THRESH;
     if (idx) idx->clear();
     int count = 0;
     for (size_t i = 0; i < matches.size(); i++) {
         const Match& m = matches[i];
-        double px, py;
-        if (!map_point(H, kpB[m.idxB].x, kpB[m.idxB].y, px, py)) continue;
-        double dx = px - kpA[m.idxA].x, dy = py - kpA[m.idxA].y;
-        if (dx * dx + dy * dy < thresh2) {
+        if (is_inlier(H.h, kpB[m.idxB].x, kpB[m.idxB].y, kpA[m.idxA].x, kpA[m.idxA].y)) {
             count++;
             if (idx) idx->push_back((int)i);
         }
@@ -200,17 +138,21 @@ bool v0_homography(const std::vector<Keypoint>& kpA, const std::vector<Keypoint>
     }
     if (best < 0) return false;
     inliers = best;
+    v0_refit_homography(kpA, kpB, matches, H_BtoA, inliers);
+    return true;
+}
 
+void v0_refit_homography(const std::vector<Keypoint>& kpA, const std::vector<Keypoint>& kpB,
+                         const std::vector<Match>& matches, Homography& H, int& inliers) {
     // Refit: a 4-match sample fits only its own 4 points exactly, so its H carries their
     // pixel noise. A least-squares H over all of its inliers averages that noise out.
     // `inliers` is then counted again for the final H (it can differ by a few matches
     // near the 3 px threshold). This step runs once, on the host, in every version.
     std::vector<int> idx;
-    count_inliers(H_BtoA, kpA, kpB, matches, &idx);
+    count_inliers(H, kpA, kpB, matches, &idx);
     Homography refit;
     if (refit_h(kpA, kpB, matches, idx, refit)) {
-        H_BtoA = refit;
+        H = refit;
         inliers = count_inliers(refit, kpA, kpB, matches, nullptr);
     }
-    return true;
 }
