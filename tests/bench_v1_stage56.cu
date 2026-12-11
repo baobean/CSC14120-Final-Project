@@ -421,7 +421,7 @@ static void bench_stage6() {
         report("6", "M6.4 float mapping, FMA allowed", cas, tf, diff_vs(ref, dOut));
 
         // The copies V1's round trip makes around stage 6 (A and B up, panorama down), with
-        // pageable memory (V1) and with pinned memory (what V4 adds).
+        // pageable memory (V1) and with pinned memory (what V2 adds).
         std::vector<uint8_t> host_out(nout);
         Timing tp = time_events([&] {
             CHECK(cudaMemcpy(dA, A.data.data(), npix, cudaMemcpyHostToDevice));

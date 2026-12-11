@@ -10,10 +10,11 @@
 #                                                        -> results/profile/ncu_v<version>_<kernel>.txt
 # Examples:
 #   bash tools/profile.sh nsys 1                  # V1: where does the time go? (copies vs kernels)
-#   bash tools/profile.sh ncu 1 v1_match          # V1 matching kernel: memory throughput
-#   bash tools/profile.sh ncu 2 v2_match          # V2 after tiling
-#   bash tools/profile.sh ncu 1 'v1_blur|v1_harris'
-#   bash tools/profile.sh nsys 4                  # V4: fewer / faster copies
+#   bash tools/profile.sh nsys 2                  # V2: fewer / faster copies
+#   bash tools/profile.sh ncu 2 v1_match          # matching kernel before tiling (V2 runs V1's)
+#   bash tools/profile.sh ncu 3 v3_match          # V3 after tiling
+#   bash tools/profile.sh ncu 2 'v1_blur_(row|col)'   # stencils before / after tiling
+#   bash tools/profile.sh ncu 3 'v3_blur_(row|col)'
 #
 # The .txt files are what the notebook prints (text summaries are accepted by the spec).
 # --runs 1: the profile shows the warm-up run + 1 timed run.

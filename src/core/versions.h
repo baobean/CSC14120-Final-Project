@@ -16,18 +16,16 @@ typedef void (*PipelineFn)(const ImageRGB& A, const ImageRGB& B, ImageRGB& out,
 void run_v0(const ImageRGB& A, const ImageRGB& B, ImageRGB& out,
             StageTimes& t, const PipelineOptions& opt);
 
-// V1..V4 (Stage 2). Each one builds on the previous one (EMERGENCY_PLAN.md section 3).
+// V1..V3 (Stage 2). Each one builds on the previous one (EMERGENCY_PLAN.md section 3,
+// decision 2). A V4 is optional: only if the V3 profile shows a clear next bottleneck.
 // V1: basic CUDA, round-trip pipeline (v1/v1_pipline.cu)
 void run_v1(const ImageRGB& A, const ImageRGB& B, ImageRGB& out,
             StageTimes& t, const PipelineOptions& opt);
-// V2: V1 + shared-memory tiled matching (v2/v2_pipline.cu)
+// V2: V1 + data stays on the GPU, pinned memory (v2/v2_pipline.cu, gpu/gpu_resident.cu)
 void run_v2(const ImageRGB& A, const ImageRGB& B, ImageRGB& out,
             StageTimes& t, const PipelineOptions& opt);
-// V3: V2 + shared-memory tiles for blur / Sobel / Harris (v3/v3_pipeline.cu)
+// V3: V2 + shared-memory tiles for blur / Sobel / Harris and matching (v3/v3_pipeline.cu)
 void run_v3(const ImageRGB& A, const ImageRGB& B, ImageRGB& out,
-            StageTimes& t, const PipelineOptions& opt);
-// V4: V3 + data stays on the GPU, pinned memory (v4/v4_pipeline.cu)
-void run_v4(const ImageRGB& A, const ImageRGB& B, ImageRGB& out,
             StageTimes& t, const PipelineOptions& opt);
 
 struct VersionEntry {
@@ -39,9 +37,8 @@ struct VersionEntry {
 static const VersionEntry VERSIONS[] = {
     {0, "V0 sequential", run_v0},
     {1, "V1 basic CUDA", run_v1},
-    {2, "V2 tiled matching", run_v2},
-    {3, "V3 tiled stencils", run_v3},
-    {4, "V4 resident data + pinned", run_v4},
+    {2, "V2 resident data + pinned", run_v2},
+    {3, "V3 shared-memory tiles", run_v3},
 };
 static const int NUM_VERSIONS = sizeof(VERSIONS) / sizeof(VERSIONS[0]);
 

@@ -9,9 +9,8 @@ grayscale + blur → Harris corners → BRIEF descriptors → Hamming matching �
 |---|---|---|
 | V0 | sequential C++, one CPU thread (reference for correctness and speedup) | all |
 | V1 | basic CUDA: every stage on the GPU, simple kernels, inputs/outputs copied around each stage | all (own stages) |
-| V2 | V1 + shared-memory tiled matching | LCK |
-| V3 | V2 + shared-memory tiles with halo for blur / Sobel / Harris, blur weights in constant memory | NDB |
-| V4 | V3 kernels, data stays on the GPU between stages + pinned host memory | DHDH |
+| V2 | V1 kernels, data stays on the GPU between stages + pinned host memory | DHDH |
+| V3 | V2 + shared-memory tiles: with halo for blur / Sobel / Harris (blur weights in constant memory), and tiles of descriptors for matching | NDB (stencils), LCK (matching) |
 
 Report: `Group08_Final.ipynb` (and its PDF export). Work plan: `EMERGENCY_PLAN.md`.
 
@@ -59,7 +58,7 @@ Examples:
 
 ```
 ./stitch dataset/medium/site1_A.png dataset/medium/site1_B.png out/site1_v0.png --version 0
-./stitch dataset/medium/site1_A.png dataset/medium/site1_B.png out/site1_v4.png --version 4 --runs 5
+./stitch dataset/medium/site1_A.png dataset/medium/site1_B.png out/site1_v3.png --version 3 --runs 5
 ```
 
 Tools (Python 3, run from the repository root after building `./stitch`):
@@ -70,11 +69,11 @@ python tools/verify.py --version 1                      # all pairs, all sizes
 python tools/verify.py --version 2 --sizes small        # quick check
 
 # timing of every version, pair and size in one CSV (LCK)
-python tools/run_benchmark.py --stitch ./stitch --dataset dataset --out results/timing_all.csv --versions 0 1 2 3 4
+python tools/run_benchmark.py --stitch ./stitch --dataset dataset --out results/timing_all.csv --versions 0 1 2 3
 
 # profiling summaries as text (Nsight Systems / Nsight Compute) into results/profile/
 bash tools/profile.sh nsys 1                            # V1: copies vs kernels
-bash tools/profile.sh ncu 2 v2_match                    # one kernel: throughput, memory, occupancy
+bash tools/profile.sh ncu 3 v3_match                    # one kernel: throughput, memory, occupancy
 
 # dataset: crop the raw photos to 16:9 and resize to the 3 sizes (LCK, C++)
 # input: raw/<pair>/A.png and raw/<pair>/B.png   output: dataset/<size>/<pair>_A.png, _B.png
@@ -88,8 +87,8 @@ g++ -O2 -std=c++17 -o resize script/resize/*.cpp
 
 ```
 GPU: <name> (compute X.Y, N GB)
-Version: V4 resident data + pinned | Image: 1920x1080 | Runs: 5 (+1 warm-up)
-V4 counts: keypoints A=2000 B=2000 | described A=... B=... | matches=... | inliers=...
+Version: V3 shared-memory tiles | Image: 1920x1080 | Runs: 5 (+1 warm-up)
+V3 counts: keypoints A=2000 B=2000 | described A=... B=... | matches=... | inliers=...
 H,h0,h1,h2,h3,h4,h5,h6,h7,1
 Stage                avg (ms)     min (ms)    share
 1.preprocess              ...
@@ -126,12 +125,11 @@ Layout: `dataset/<small|medium|large>/<pair>_A.png` and `<pair>_B.png`, sizes 12
 | `src/main.cu` | command line, image loading, timing harness (1 warm-up + N runs), report | NDB |
 | `src/core/` | shared types and parameters (`common.cuh`), version table (`versions.h`), stb | NDB |
 | `src/helper/` | CUDA helpers and timers (`cuda_utils.cuh`), image I/O, BRIEF pattern (LCK), RANSAC samples, debug drawing | NDB, LCK, DHDH |
-| `src/gpu/` | the stage interface of all GPU versions (`gpu_stages.cuh`), round-trip pipeline, warp canvas | NDB |
+| `src/gpu/` | the stage interface of all GPU versions (`gpu_stages.cuh`), round-trip pipeline (V1), warp canvas (NDB); resident pipeline of V2-V3 (`gpu_resident.cu`, DHDH) | NDB, DHDH |
 | `src/v0/` | V0: one file per stage + `v0_pipeline.cu` | NDB (1-2), LCK (3-4), DHDH (5-6) |
 | `src/v1/` | V1 kernels: `v1_preprocess`, `v1_detect` (NDB), `v1_describe`, `v1_match` (LCK), `v1_homography`, `v1_warp` (DHDH) | all |
-| `src/v2/` | V2 tiled matching (`v2_describe.cu` is an experiment, not in the chain) | LCK |
-| `src/v3/` | V3 tiled blur / Sobel / Harris | NDB |
-| `src/v4/` | V4 resident pipeline + pinned memory | DHDH |
+| `src/v2/` | V2 table (V1 kernels on the resident pipeline); `v2_describe.cu` is an experiment, not in the chain | DHDH, LCK |
+| `src/v3/` | V3 tiled blur / Sobel / Harris (NDB), tiled matching `v3_match.cu` (LCK) | NDB, LCK |
 | `tools/` | `verify.py`, `profile.sh` (DHDH), `run_benchmark.py` (LCK) | LCK, DHDH |
 | `tests/` | unit tests of V0 stages 4-6 (`make test`) | NDB |
 | `script/resize/` | dataset tool: crop to 16:9, resize to the 3 sizes | LCK |

@@ -1,5 +1,5 @@
 /*
- * common.cuh - shared data types and fixed parameters for every version (V0..V4).
+ * common.cuh - shared data types and fixed parameters for every version (V0..V3).
  * Authors: Đỗ Bảo
  * External sources: none
  */

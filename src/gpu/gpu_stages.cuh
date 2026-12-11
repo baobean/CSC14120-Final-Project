@@ -1,5 +1,5 @@
 /*
- * gpu_stages.cuh - the one interface every GPU version implements (V1..V4).
+ * gpu_stages.cuh - the one interface every GPU version implements (V1..V3).
  * Authors: Đỗ Bảo
  * External sources: none
  *
@@ -7,17 +7,17 @@
  * writes DEVICE pointers out ("_dev" functions). It does no big host<->device copies.
  * A version is then just a table (GpuStages) that says which function runs each stage:
  *
- *   V1 = all v1_*_dev                     (basic kernels)
- *   V2 = V1 + v2_match_dev                (LCK: shared-memory tiled matching)
- *   V3 = V2 + v3_preprocess/detect_dev    (NDB: shared-memory tiles + constant weights)
- *   V4 = V3 stages, run by the RESIDENT pipeline (DHDH: data stays on the GPU + pinned memory)
+ *   V1 = all v1_*_dev, ROUND-TRIP pipeline          (basic kernels, all members)
+ *   V2 = V1 stages, RESIDENT pipeline               (DHDH: data stays on the GPU + pinned memory)
+ *   V3 = V2 + v3_preprocess/detect_dev + v3_match_dev
+ *                                                   (NDB + LCK: shared-memory tiles)
  *
  * Two pipelines run a table:
  *   run_gpu_roundtrip (gpu_pipeline.cu): before each stage, copy its inputs host -> device;
  *       after it, copy its outputs device -> host and free everything. This is the
- *       straightforward V1 style, used by V1, V2, V3.
- *   run_gpu_resident (v4/v4_pipeline.cu): copy A and B once, run the 6 stages on device
- *       buffers, copy only the panorama back. Used by V4.
+ *       straightforward V1 style, used by V1.
+ *   run_gpu_resident (gpu_resident.cu): copy A and B once, run the 6 stages on device
+ *       buffers, copy only the panorama back. Used by V2 and V3.
  *
  * So each member only writes kernels inside their own _dev functions; nobody edits a
  * pipeline to add a stage. See EMERGENCY_PLAN.md section 4.

@@ -85,7 +85,7 @@ Stage 6, warp + blend (1 thread / canvas pixel):
 | M6.2 | block shape 16x16 / 32x32 / 64x4 | coalescing of the RGB rows vs occupancy |
 | M6.3 | double mapping with FMA (plain `a*b+c`) | a bit faster; output may differ from V0 by ±1 at a few pixels |
 | M6.4 | float mapping | fastest; error grows with the coordinate (≈ 1e-4 px at x = 3840), more ±1 pixels |
-| — | copies around the kernel (round trip: A, B up, panorama down) | expected to dominate stage 6 time: the case for V4 |
+| — | copies around the kernel (round trip: A, B up, panorama down) | expected to dominate stage 6 time: the case for V2 (resident data + pinned, after the 11/12 reorder) |
 
 Report for each method: time (avg, min), speed-up vs V0, and the exactness (H corner error, inlier
 difference, image max / mean diff vs V0). The trade-off table goes to notebook sections 5 and 9.
@@ -161,10 +161,10 @@ Stage 6 (kernel only, CUDA events; V0 = CPU):
      double.
    - Block shape does not matter (all within ~5%, noise level): the kernel is limited by the double
      math, not by memory access. 32x8 stays.
-3. **The copies, not the kernels, are the bottleneck of V1 stage 6** (the argument for V4).
+3. **The copies, not the kernels, are the bottleneck of V1 stage 6** (the argument for V2, resident data + pinned).
    On the dataset at large, stage 6 takes 53.1 ms, of which the warp kernel is ~11-14 ms. The rest
    is the round trip: A and B up, the panorama down. Pinned memory makes those copies 2.3-3.5x faster
-   (bench, last two columns). V4 removes the A/B upload and pins the rest.
+   (bench, last two columns). V2 removes the A/B upload and pins the rest.
    Over the whole V1 pipeline at large, h2d + d2h = 103 ms = 41% of the 250 ms end to end.
 
 ### 6.5 Measurement pitfall found

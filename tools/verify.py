@@ -19,7 +19,7 @@ PASS rules (EMERGENCY_PLAN.md section 6):
 Usage:
   python tools/verify.py --version 1                       # all pairs, all sizes
   python tools/verify.py --version 2 --sizes small         # quick check while coding
-  python tools/verify.py --version 4 --out results/verify_v4.csv
+  python tools/verify.py --version 3 --out results/verify_v3.csv
 
 Exit code 1 if any case fails, so it can guard a tag:  python tools/verify.py --version 3 && git tag v3
 """

@@ -1,5 +1,5 @@
 /*
- * gpu_pipeline.cu - the round-trip GPU pipeline (V1, V2, V3), the warp canvas and the
+ * gpu_pipeline.cu - the round-trip GPU pipeline (V1), the warp canvas and the
  *                   counts line shared by all GPU versions.
  * Authors: Đỗ Bảo
  * External sources: none
