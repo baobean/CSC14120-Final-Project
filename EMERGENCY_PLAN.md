@@ -21,25 +21,27 @@ This plan replaces sections 3 and 5 of `stage2_final_plan.md`. The methods (sect
 
 ---
 
-## 0. Where we are (Tue 08/12, evening)
+## 0. Where we are (Fri 11/12, evening)
 
-| Item | State |
-|---|---|
-| V0 sequential | Done (midterm). `make test` passes again. |
-| V1 stage 1-2 (NDB) | **Not started** |
-| V1 stage 3-4 (LCK) | Kernels done (`v1_describe.cu`, `v1_match.cu`), still with host vectors in and out |
-| V1 stage 5-6 (DHDH) | **Not started** |
-| V2 (LCK) | `v2_describe.cu` exists, but it is a *describe* idea. `v2_match.cu` was empty. |
-| V3 (NDB), V4 (DHDH) | **Not started** |
-| CUDA-event timing, copy timing | Done tonight (skeleton) |
-| Verify tool | Done tonight (`tools/verify.py`, tested) |
-| Final notebook | Skeleton done tonight (`Group08_Final.ipynb`) |
-| Slides, video, README | Not started |
-| **Build on a fresh clone** | **Broken**: `src/core/math_cmp.cuh` is included by LCK's files but is not in Git |
+| Item | Owner | State |
+|---|---|---|
+| V0 sequential | all | Done (midterm). `make test` passes |
+| V1 stages 1-2 | NDB | **Done**: own kernels and own bitonic sort, identical to V0 bit for bit (CPU emulator) |
+| V1 stages 3-4 | LCK | **Done**: own kernels and own scan. Still open: `v1_match.cu` leaks `d_tmp` / `d_keep`, `cudaMemset` timed as h2d, sync between kernels, no file headers (open issues 5-6) |
+| V1 stages 5-6 | DHDH | **Done**: RANSAC and warp kernels, GPU tests vs V0, merged (6a423bb) |
+| V1 on a GPU | DHDH, NDB | `verify.py --version 1` ALL PASS on all sizes on DHDH's RTX 3050. Still to run on the Colab T4, then tag `v1` |
+| V2: resident data + pinned | LCK | Resident pipeline works (same result as V0 on the CPU emulator). Pinned memory: **nothing pushed** |
+| V3: tiled stencils | NDB | **Done**: tiles + halo, `__constant__` weights, fused Harris (CPU emulator: same result as V0) |
+| V3: tiled match | LCK | **Nothing pushed** (`src/v3/v3_match.cu` is still the stub that calls V1's match) |
+| V4 | - | Optional, only if the V3 profile shows a clear next bottleneck (decision 2) |
+| Block-size benchmark | DHDH | In progress |
+| Timing, verify, profile, benchmark tools | NDB, DHDH, LCK | Done |
+| Notebook | all | NDB's parts written (sections 2, 3, 5 stages 1-2, 6.2 stencils, 9, 10); 32 TODOs left for all three |
+| README | NDB | Done except the CUDA version, the GPU line and the video link (after the final run) |
+| Slides, video | DHDH (+ all for the video) | Not started |
+| Tags | NDB | None yet |
 
-Roughly 60% of the Stage 2 coding is still to do, and all of the writing. The skeleton below is the shortcut: every version already **runs and gives V0's result** (each unfinished stage falls back to V0). Each of us now only replaces stub bodies with kernels in our own files.
-
-**Update Fri 11/12:** see section 10 for what is done.
+Only one stub is left in the code (V3 tiled match), and every version already gives V0's result on the CPU emulator (V1 also on DHDH's GPU). What remains: the GPU checks and tags, V2 pinned memory, the V3 tiled match, the final benchmark, and all the writing (notebook, slides, video). Day-by-day history is in section 10.
 
 ---
 
