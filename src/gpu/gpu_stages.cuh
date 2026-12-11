@@ -8,7 +8,7 @@
  * A version is then just a table (GpuStages) that says which function runs each stage:
  *
  *   V1 = all v1_*_dev, ROUND-TRIP pipeline          (basic kernels, all members)
- *   V2 = V1 stages, RESIDENT pipeline               (DHDH: data stays on the GPU + pinned memory)
+ *   V2 = V1 stages, RESIDENT pipeline               (LCK: data stays on the GPU + pinned memory)
  *   V3 = V2 + v3_preprocess/detect_dev + v3_match_dev
  *                                                   (NDB + LCK: shared-memory tiles)
  *

@@ -1,7 +1,7 @@
 /*
  * v2_pipline.cu - V2: the V1 table, run by the RESIDENT pipeline (gpu/gpu_resident.cu).
  *                 Same kernels as V1; only the copies change.
- * Authors: DHDH, Chí Khải
+ * Authors: Chí Khải
  * External sources: none
  *
  * Write the function names, not V1_STAGES.xxx: the order in which global tables in

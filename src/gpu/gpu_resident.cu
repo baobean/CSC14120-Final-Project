@@ -1,7 +1,7 @@
 /*
  * gpu_resident.cu - the resident GPU pipeline (V2, V3). A and B go to the device once, all
  *                   6 stages work on device buffers, only the panorama comes back.
- * Authors: DHDH (baseline wiring by NDB)
+ * Authors: Chí Khải (pinned memory), Đỗ Bảo (baseline wiring)
  * External sources: pinned memory as in the CUDA C Best Practices Guide,
  *                   "Data Transfer Between Host and Device" (cite in the notebook).
  *
@@ -12,7 +12,7 @@
  * What still crosses the bus: A and B (once), the panorama (once), a few counts (one int
  * per stage), and the small data the host refit of stage 5 needs (inside v1_homography_dev).
  *
- * TODO(DHDH, Sun 13/12). Fallback owner: NDB.
+ * TODO(LCK, Sun 13/12; moved from DHDH on 11/12). Fallback owner: NDB.
  *   1. [done, check it] Baseline residency below: run it, verify --version 2 == V0, compare
  *      the h2d/d2h lines of V1 and V2 (./stitch prints them).
  *   2. Pinned memory: allocate 3 pinned buffers ONCE (static pointers, cudaMallocHost, grow if
@@ -50,7 +50,7 @@ void run_gpu_resident(const GpuStages& S, const ImageRGB& A, const ImageRGB& B, 
     Descriptor* d_desc[2] = {dalloc<Descriptor>(MAX_KEYPOINTS), dalloc<Descriptor>(MAX_KEYPOINTS)};
     Match* d_matches = dalloc<Match>(MAX_KEYPOINTS);
 
-    // Stage 1 (includes the one upload of A and B). TODO(DHDH): upload from pinned memory.
+    // Stage 1 (includes the one upload of A and B). TODO(LCK): upload from pinned memory.
     clk.tic();
     h2d(d_rgb[0], A.data.data(), npix * 3);
     h2d(d_rgb[1], B.data.data(), npix * 3);
@@ -89,7 +89,7 @@ void run_gpu_resident(const GpuStages& S, const ImageRGB& A, const ImageRGB& B, 
     t.ms[ST_HOMOGRAPHY] = clk.toc();
     if (!found) H = Homography{{1, 0, 0, 0, 1, 0, 0, 0, 1}};
 
-    // Stage 6 (includes the one download of the panorama). TODO(DHDH): download into pinned memory.
+    // Stage 6 (includes the one download of the panorama). TODO(LCK): download into pinned memory.
     clk.tic();
     WarpCanvas canvas = make_warp_canvas(H, w, h);
     if (canvas.ok) {
