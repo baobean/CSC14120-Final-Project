@@ -34,6 +34,7 @@
 
 #include "gpu/gpu_stages.cuh"
 #include "helper/cuda_utils.cuh"
+#include "pinned_mem.cuh"
 
 void run_gpu_resident(const GpuStages& S, const ImageRGB& A, const ImageRGB& B, ImageRGB& out,
                       StageTimes& t, const PipelineOptions& opt) {
@@ -52,8 +53,11 @@ void run_gpu_resident(const GpuStages& S, const ImageRGB& A, const ImageRGB& B, 
 
     // Stage 1 (includes the one upload of A and B). TODO(LCK): upload from pinned memory.
     clk.tic();
+    PinnedMemory::alloc_AB(A, B);
+    
     h2d(d_rgb[0], A.data.data(), npix * 3);
     h2d(d_rgb[1], B.data.data(), npix * 3);
+
     for (int i = 0; i < 2; i++) S.preprocess(d_rgb[i], w, h, d_gray, d_blur[i], opt);
     t.ms[ST_PREPROCESS] = clk.toc();
 
@@ -99,6 +103,7 @@ void run_gpu_resident(const GpuStages& S, const ImageRGB& A, const ImageRGB& B, 
         out.w = canvas.W;
         out.h = canvas.H;
         out.data.resize(nout);
+        PinnedMemory::alloc_out(out);
         d2h(out.data.data(), d_out, nout);
         dfree(d_out);
     } else {

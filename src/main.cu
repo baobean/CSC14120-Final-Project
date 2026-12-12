@@ -25,7 +25,7 @@
 #include "helper/cuda_utils.cuh"
 #include "helper/image_io.cuh"
 #include "core/versions.h"
-
+#include "gpu/pinned_mem.cuh"
 static dim3 zero_dim =  {0,0, 0};
 
 static dim3 parse_block_size(std::string s){
@@ -241,5 +241,6 @@ int main(int argc, char** argv) {
 
     if (!save_rgb(out_path, out)) return 1;
     printf("Output written to %s (%dx%d)\n", out_path, out.w, out.h);
+    PinnedMemory::remove_all();
     return 0;
 }
