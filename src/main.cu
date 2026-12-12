@@ -26,7 +26,8 @@
 #include "helper/image_io.cuh"
 #include "core/versions.h"
 #include "gpu/pinned_mem.cuh"
-static dim3 zero_dim =  {0,0, 0};
+static dim3 zero_dim =  {0, 0, 0};
+static dim3 default_dim = {1,0,0};
 
 static dim3 parse_block_size(std::string s){
     dim3 r = {1,1,1};
@@ -102,6 +103,36 @@ static void usage(const char* prog) {
         fprintf(stderr, "  %d  %s\n", VERSIONS[i].id, VERSIONS[i].name);
 }
 
+void set_default_dim(int ver, dim3& desc_bs, dim3& match_bs){
+    if (ver == 1){ // version 1
+        if (dim3_cmp(desc_bs, default_dim) == 0){
+            desc_bs = {64, 1, 1};
+        }
+        if (dim3_cmp(match_bs, default_dim) == 0){
+            match_bs = {64, 1, 1};
+        }
+        return;
+    }
+    if (ver == 2){
+        if (dim3_cmp(desc_bs, default_dim) == 0){
+            desc_bs = {64, 1, 1};
+        }
+        if (dim3_cmp(match_bs, default_dim) == 0){
+            match_bs = {64, 1, 1};
+        }
+        return;
+    }
+    if (ver == 3){
+        if (dim3_cmp(desc_bs, default_dim) == 0){
+            desc_bs = {64, 1, 1};
+        }
+        if (dim3_cmp(match_bs, default_dim) == 0){
+            match_bs = {64, 1, 1};
+        }
+        return;
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc < 4) {
         usage(argv[0]);
@@ -114,9 +145,11 @@ int main(int argc, char** argv) {
     int runs = 5;
     const char* debug_dir = nullptr;
     
-    // Default 256 threads per block. (A default of 1 thread per block would make every
-    // V1/V2 timing meaningless.) V1 uses .x only; LCK's v2_describe experiment uses .y and .z too.
-    dim3 describe_bs{256,256,256}, match_bs{256,256,256};
+    // Default to default_dim ({1, 0, 0}) threads per block to allow pass fail condition of parsing 
+    // but also allow default for each version
+    // This rely on the fact that the parse function only allow possitive value
+    // If not true then the check for default fails
+    dim3 describe_bs= default_dim, match_bs = default_dim;
 
     for (int i = 4; i < argc; i++) {
         if (strcmp(argv[i], "--version") == 0 && i + 1 < argc) {
@@ -155,7 +188,9 @@ int main(int argc, char** argv) {
         fprintf(stderr, "--match-bs must have positve values and have at most 3 value");
         return 1;
     }
-    
+    // Set the default parameter for each version
+    set_default_dim(version, describe_bs, match_bs);
+
     print_gpu_name();
 
     ImageRGB A, B, out;
@@ -165,6 +200,8 @@ int main(int argc, char** argv) {
         return 1;
     }
     printf("Version: %s | Image: %dx%d | Runs: %d (+1 warm-up)\n", ver->name, A.w, A.h, runs);
+
+
     printf("Descriptor blocksize: (%d, %d, %d)\n", describe_bs.x, describe_bs.y, describe_bs.z);
     printf("Match blocksize: (%d, %d, %d)\n", match_bs.x, match_bs.y, match_bs.z);
     // Warm-up run: not timed, prints counts and writes debug images.
