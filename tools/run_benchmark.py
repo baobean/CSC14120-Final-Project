@@ -43,6 +43,8 @@ def run_one(stitch: Path, a: Path, b: Path, out_img: Path, version: int, runs: i
     if not CSV_line or not GPU_line or not XFER_line:
       print(complete.stderr)
       print("CSV line not found")
+      return ["", [-1 for _ in range(12)], (-1, -1, -1)]
+    
     CSV_line = CSV_line.removeprefix("CSV,").strip() # The CSV line have a comma (for some reason)
     GPU_line = GPU_line.removeprefix("GPU: ").strip()
     XFER_line = XFER_line.removeprefix("XFER,").strip() # The XFER line have a comma (for some reason)
@@ -103,8 +105,6 @@ def main():
         for key,value in results.items():
           file_stem, size = key
           gpu, csv_values, xfer_values = value
-          if len(csv_values) != 12:
-            csv_values = [-1 for _ in range(12)]
           
           writer.writerow({
             "gpu": gpu, 

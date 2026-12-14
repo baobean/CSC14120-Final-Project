@@ -1,7 +1,7 @@
 #include "helper/brief_pattern.cuh"
 #include "helper/cuda_utils.cuh"
 #include "core/common.cuh"
-
+#include "helper/prefix_sum.cuh"
 
 // ---- Stage 4: matching (Chí Khải, v0_match.cpp) ----
 // Brute-force Hamming + Lowe ratio test. idxA / idxB index into descA / descB.
@@ -50,33 +50,27 @@ __global__ void v1_match_filter(Match* d_matches, Match* d_tmp, short* keep, int
     }
 }
 
-extern void compute_prefix_sum_device(short *d_arr, int n, int blockSize);
-
 int v1_match_dev(const Descriptor* d_descA, int nA, const Descriptor* d_descB, int nB,
                  Match* d_matches, const PipelineOptions& opt)
 {
     Match* d_tmp = dalloc<Match>(nA); 
     short* d_keep = dalloc<short>(nA + 1), size = 0;
-    {
-        GpuClock c;
-        c.tic();
-        CHECK(cudaMemset(d_keep, 0, sizeof(short) * (nA + 1)));
-        gpu_stats().h2d_ms += c.toc();
-    }
-
+    CHECK(cudaMemset(d_keep, 0, sizeof(short) * (nA + 1)));
+    
     dim3 blockSize = opt.match_block_size;
     int gridSize = div_up(nA, blockSize.x);
     v1_match_gpu<<<gridSize, blockSize.x>>>(d_descA, nA, d_descB, nB, d_tmp, d_keep);
     CHECK(cudaGetLastError());
-    CHECK(cudaDeviceSynchronize());
+    //CHECK(cudaDeviceSynchronize());
     compute_prefix_sum_device(&d_keep[1], nA, blockSize.x);
 
     v1_match_filter<<<gridSize, blockSize.x>>>(d_matches, d_tmp, d_keep, nA);
     CHECK(cudaGetLastError());
-    CHECK(cudaDeviceSynchronize());
+    //CHECK(cudaDeviceSynchronize());
 
     d2h(&size, &d_keep[nA], sizeof(short));
-
+    dfree(d_tmp);
+    dfree(d_keep);
     return size;
 }
 
