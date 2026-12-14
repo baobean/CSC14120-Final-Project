@@ -57,7 +57,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--stitch", type=Path, default=Path.cwd() / Path("stitch"))
     ap.add_argument("--dataset", type=Path, default=Path("dataset"))
-    ap.add_argument("--out", type=Path, default=Path("results/timing_v0.csv"))
+    ap.add_argument("--out", type=Path, default=Path("results/timing_all.csv"))
     ap.add_argument("--versions", type=int, nargs="+", default=[0])
     ap.add_argument("--runs", type=int, default=5)
     args = ap.parse_args()
