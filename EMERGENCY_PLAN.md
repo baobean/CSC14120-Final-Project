@@ -21,27 +21,27 @@ This plan replaces sections 3 and 5 of `stage2_final_plan.md`. The methods (sect
 
 ---
 
-## 0. Where we are (Fri 11/12, evening)
+## 0. Where we are (Mon 14/12, morning)
 
 | Item | Owner | State |
 |---|---|---|
 | V0 sequential | all | Done (midterm). `make test` passes |
 | V1 stages 1-2 | NDB | **Done**: own kernels and own bitonic sort, identical to V0 bit for bit (CPU emulator) |
-| V1 stages 3-4 | LCK | **Done**: own kernels and own scan. Still open: `v1_match.cu` leaks `d_tmp` / `d_keep`, `cudaMemset` timed as h2d, sync between kernels, no file headers (open issues 5-6) |
+| V1 stages 3-4 | LCK | **Done**: own kernels and own scan (now `src/helper/prefix_sum.cu`). Leak and memset timing fixed (issues 5-6). Still open: no file headers |
 | V1 stages 5-6 | DHDH | **Done**: RANSAC and warp kernels, GPU tests vs V0, merged (6a423bb) |
-| V1 on a GPU | DHDH, NDB | `verify.py --version 1` ALL PASS on all sizes on DHDH's RTX 3050. Still to run on the Colab T4, then tag `v1` |
-| V2: resident data + pinned | LCK | Resident pipeline works (same result as V0 on the CPU emulator). Pinned memory: **nothing pushed** |
+| V1, V2, V3 on a GPU | LCK, DHDH | T4 (Colab): `verify.py` ALL PASS for V1, V2, V3 (42 cases each, 11/12, before the pinned + tiled match code). Final run 13/12 on the merged code: panoramas of V0-V3 byte-identical on all 12 cases (4 sets x 3 sizes) |
+| V2: resident data + pinned | LCK | **Done** (merged 14/12, 0caa52d): `cudaHostRegister` on A, B and the panorama (`src/gpu/pinned_mem.cuh`) |
 | V3: tiled stencils | NDB | **Done**: tiles + halo, `__constant__` weights, fused Harris (CPU emulator: same result as V0) |
-| V3: tiled match | LCK | **Nothing pushed** (`src/v3/v3_match.cu` is still the stub that calls V1's match) |
-| V4 | - | Optional, only if the V3 profile shows a clear next bottleneck (decision 2) |
+| V3: tiled match | LCK | **Done** (merged 14/12): B descriptors tiled in shared memory, no STUB left in `src/` |
+| V4 | - | **Not done.** The next bottleneck (`cudaFree`, section 10 D6) goes to notebook section 9, "What we would try next" |
 | Block-size benchmark | DHDH | In progress |
-| Timing, verify, profile, benchmark tools | NDB, DHDH, LCK | Done |
+| Timing, verify, profile, benchmark tools | NDB, DHDH, LCK | Done. Final benchmark + nsys + ncu on the T4 done by LCK (13/12), in `profile/` (not in git) |
 | Notebook | all | NDB's parts written (sections 2, 3, 5 stages 1-2, 6.2 stencils, 9, 10); 32 TODOs left for all three |
 | README | NDB | Done except the CUDA version, the GPU line and the video link (after the final run) |
 | Slides, video | DHDH (+ all for the video) | Not started |
-| Tags | NDB | None yet |
+| Tags | NDB | None yet (freeze Mon 14/12 12:00) |
 
-Only one stub is left in the code (V3 tiled match), and every version already gives V0's result on the CPU emulator (V1 also on DHDH's GPU). What remains: the GPU checks and tags, V2 pinned memory, the V3 tiled match, the final benchmark, and all the writing (notebook, slides, video). Day-by-day history is in section 10.
+All code is in: no stub left, every version gives V0's panorama on the T4, final benchmark done (V3 is 31x / 48x / 57x faster than V0 at small / medium / large). What remains: tags, the T4 numbers and profiles in the notebook, and all the writing (notebook, slides, video). Day-by-day history is in section 10.
 
 ---
 
@@ -417,24 +417,26 @@ Record with screen + voice (OBS or Google Meet recording). Each person records t
 | D1 Wed 09/12 | nothing pushed | nothing pushed | nothing pushed (stage 6 checkpoint missed) |
 | D2 Thu 10/12 | nothing pushed | `v1_describe_dev` + `v1_match_dev` with own scan compaction, no Thrust; adapters deleted (c54ded1). Benchmark script (4cfb69a). `math_cmp.cuh` includes removed (40ec6bd). Reported: V1 describe at large ~2x slower than V0, mostly the blur upload; match ~1 ms (kernel ~0.7 ms) | nothing pushed |
 | D3 Fri 11/12 | Plan revised after LCK's feedback: decisions 9-10, cuts, calendar to 16/12, sections 5-10, TODO headers (fa1c062). **V1 stages 1-2 and V3 stages 1-2 written, no STUB left in them** (gray, separable blur; Sobel, Harris, NMS + 64-bit keys, own bitonic sort; V3 tiles + halo, `__constant__` weights, fused Harris). Builds with nvcc 12.6 (sm_75). Not run on a GPU yet: checked on the CPU with a fake CUDA runtime (every block run with real threads + a barrier for `__syncthreads`): gray, blur, keypoints identical to V0 bit for bit on 2 real 1280x720 images, a 333x187 crop, a 7x5 image and a flat image; every device buffer freed. Notebook: sections 2, 3, 5 (stages 1-2), 6.2 b-c, 9 (limitations, next), 10 (sources). Pushed fa1c062, fd1df16. Reviewed and merged DHDH's `dev-dhdh` (V0 unchanged on 4 pairs x 2 sizes; DHDH's tests 15/15 on the CPU emulator). **Versions reordered** (decision 2): resident pipeline moved to `src/gpu/gpu_resident.cu`, V2 = V1 kernels on it, V3 = tiled stencils + tiled match on it, `v2_match.cu` → `v3/v3_match.cu`, `src/v4/` removed. Whole stitcher on the CPU emulator: V1, V2, V3 give V0's counts, H and panorama bytes on site1 and challenging (small). Notebook dry run (every code cell, with `./stitch` replaced by V0 relabelled, no GPU): all cells run; fixed `VERSIONS` (still had 4). `make submission` now includes `tests/`; checked: unzip in a new folder, nvcc build, `make test` ALL PASSED | | Stages 5-6 on the GPU: `homography_math.cuh` shared by V0 and V1, gather + RANSAC kernels + host refit, warp + blend kernel; GPU tests vs V0 and a benchmark (8fb2406..6a423bb). Reported `verify.py --version 1` ALL PASS, all sizes (RTX 3050). Block-size benchmark started |
-| D4 Sat 12/12 | | | |
-| D5 Sun 13/12 | | | |
-| D6 Mon 14/12 | | | |
+| D4 Sat 12/12 | nothing pushed | `dev-lck`: prefix sum moved to `src/helper/prefix_sum.cu` and leak fix (375ce2f), V2 pinned memory (5f86adc), error handling in `run_benchmark.py` (098de03), V3 tiled match (3bc3684); per-version default block size 64 in `main.cu` | nothing pushed |
+| D5 Sun 13/12 | nothing pushed | Final run on a Colab T4: `timing_all.csv` (V0-V3, site1 = set10, site2 = set12, site3 = set7, challenging = set5; 3 sizes, 10 runs), panoramas, nsys (V1-V3 x 3 sizes, site1), ncu on all kernels except the bitonic step. In `profile/results.zip`, not in git | nothing pushed |
+| D6 Mon 14/12 | Merged `dev-lck` (0caa52d; `src/` identical to what LCK ran on the T4; `make test` ALL PASSED, no nvcc on NDB's machine). Read LCK's nsys reports (ncu not installed): (1) V1 to V2 is the transfer: 232 MB to 50 MB uploaded per run, pinned copies at 8-13 GB/s, h2d 53.6 to 6.7 ms, d2h 26 to 4 ms (large). (2) **`cudaFree` of a 33 MB buffer costs ~1 ms on the T4.** V2 stage 2 = ~10 ms of kernels + ~17 ms of `cudaFree` (9 frame buffers per image); V3's fused Harris needs 3, which explains most of 27 to 11 ms. Fused Harris itself 0.86 ms vs 2.94 ms for the 4 kernels; the tiled blur and Sobel are not faster than V1's (blur 0.44 vs 0.31-0.42 ms, Sobel 0.53 vs 0.44 ms). (3) `cudaFree` is still ~15 of V3's 40 ms at large: written in notebook section 9 as the first next step (memory pool / `cudaMallocAsync`), not implemented. (4) Warp kernel 9-15 ms at large, the slowest kernel. (5) Tiled match 0.30-0.39 ms vs 0.46-0.63 ms. (6) Same kernel varies up to 20% between nsys runs, first 2 of 4 runs up to 2x slower: use the CSV for the report | | |
 | D7 Tue 15/12 | | | |
 | D8 Wed 16/12 | | | |
 
 **Open issues**
 1. **Done (10/12, 40ec6bd).** `src/core/math_cmp.cuh` is no longer included; a fresh clone builds.
 2. **Done (08/12).** Midterm notebook and midterm-only tools deleted; README rewritten for the final (versions, build, verify, profile, layout). Left in the README: CUDA version, GPU line, video link (NDB, Mon 14/12 - Tue 15/12).
-3. The default block size was 1 thread per block (`--describe-bs/--match-bs`); NDB changed it to 256 in `main.cu`. LCK: choose the real default from the D3 measurements.
+3. **Done (12/12).** LCK set the default describe/match block size to 64 for V1-V3 (`set_default_dim` in `main.cu`).
 4. `--debug DIR` writes debug images for V0 only. GPU versions ignore it (fine for the report).
-5. `v1_match.cu` never frees `d_tmp` and `d_keep`: a leak on every run (LCK, Fri 11/12).
-6. `v1_describe.cu` and `v1_match.cu` add the `cudaMemset` time to `h2d_ms`, so the transfer column is too large (LCK, Fri 11/12).
+5. **Done (12/12, merged 14/12).** `v1_match.cu` frees `d_tmp` and `d_keep`.
+6. **Done (12/12, merged 14/12).** The `cudaMemset` time is no longer added to `h2d_ms`.
 7. LCK's scan counts in `short`: fine for stages 3-4 (n <= 2000), not usable for the NMS candidates (up to `w*h/4`). Stage 2 uses a sort instead.
 8. **Done (11/12).** `v1.cuh` no longer declares the deleted host functions `v1_describe()` / `v1_match()`.
-11. V1 passes `verify.py --version 1` on all sizes on DHDH's RTX 3050 (11/12). Still to run on the T4: V1 (tag), V2 and V3 (NDB, Colab, Sat 12/12).
+11. **Done (11/12 and 13/12).** V1, V2, V3 pass `verify.py` on the T4 (11/12); after the pinned + tiled match code, the 13/12 panoramas are byte-identical to V0's. Still to do: tag the versions (NDB, Mon 14/12).
 9. **Done (11/12).** DHDH pushed stages 5-6 (merged, 6a423bb).
-13. `tools/run_benchmark.py` crashes with an `IndexError` when one run fails (no `XFER` line), and the rows of that version are lost. It should write a row of -1 instead, as the notebook expects (LCK; found by NDB's notebook dry run 11/12).
+13. **Done (12/12, 098de03).** `tools/run_benchmark.py` writes -1 values when a run has no CSV/GPU/XFER line.
 14. The Drive folder in the notebook setup cell (`DRIVE_PROJECT`) and the dataset file id are not visible from NDB's Drive account: check them on Colab with the account that owns the shared folder (NDB, Sat 12/12).
 12. **Owners changed (11/12).** V2 (resident pipeline + pinned memory) moved from DHDH to LCK; DHDH takes the slides (from LCK) and keeps the rest of the shared work.
+15. Stale comments in `src/gpu/gpu_resident.cu`: the header says `cudaMallocHost` and two "TODO(LCK): pinned memory" remain, but the code uses `cudaHostRegister` (LCK, comments only).
+16. The 11/12 `verify` files predate LCK's 12/12 code; only the panorama checksums cover the merged code. If there is a GPU session before submission, rerun `verify.py` for V1-V3 (anyone).
 10. **Moved (11/12).** `src/v2/v2_match.cu` is now `src/v3/v3_match.cu` (`v3_match_dev`), header dates and commands updated. LCK: if you have local edits, commit them and `git pull --rebase`; Git follows the rename. If it conflicts, keep your kernel and the new function name.
