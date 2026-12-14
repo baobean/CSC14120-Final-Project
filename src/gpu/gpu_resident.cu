@@ -12,22 +12,6 @@
  * What still crosses the bus: A and B (once), the panorama (once), a few counts (one int
  * per stage), and the small data the host refit of stage 5 needs (inside v1_homography_dev).
  *
- * TODO(LCK, Sun 13/12; moved from DHDH on 11/12). Fallback owner: NDB.
- *   1. [done, check it] Baseline residency below: run it, verify --version 2 == V0, compare
- *      the h2d/d2h lines of V1 and V2 (./stitch prints them).
- *   2. Pinned memory: allocate 3 pinned buffers ONCE (static pointers, cudaMallocHost, grow if
- *      the size grows) for A, B and the panorama. memcpy A.data -> pinned, then h2d from pinned;
- *      d2h the panorama into pinned, then memcpy to out.data. The first (warm-up) run pays for
- *      cudaMallocHost; the timed runs do not.
- *      Measure with tools/profile.sh nsys 1 and 2: the memcpy rows show the bandwidth
- *      (pageable ~3-6 GB/s vs pinned ~11-12 GB/s on a T4).
- *   3. CUT on 11/12 (EMERGENCY_PLAN.md section 1): 2 streams for A and B, and describing A and
- *      B in one launch. Both change the stage interface and the gain is small; they go to
- *      notebook section 9. Synchronous h2d/d2h from pinned memory is enough.
- *   4. Notebook section 6.1 (V2): nsys timeline V1 vs V2 (screenshot or `nsys stats` text), and
- *      the per-stage time V1 vs V2. Stage 3 at large is the clearest case: the round trip
- *      uploads the whole blurred image for ~2000 keypoints (LCK measured V1 describe ~2x
- *      slower than V0 there); V2 copies nothing.
  */
 #include <cstdio>
 #include <cstring>

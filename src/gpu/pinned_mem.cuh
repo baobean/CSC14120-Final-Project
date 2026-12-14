@@ -1,3 +1,12 @@
+/*
+ * pinned_mem.cuh - register pinned memory on host
+ * Authors: Chí Khải
+ * External sources: 
+ *  - Singleton pattern: https://andreasfertig.com/blog/2026/01/singleton-done-right-in-cpp/
+ *  - Register and unregister API: 
+ *      - https://docs.nvidia.com/cuda/cuda-runtime-api/cuda_runtime_api/group__CUDART__MEMORY.html#group__cudart__memory_1gae8d5c17670f16ac4fc8fcb4181cb490c
+ *      - https://docs.nvidia.com/cuda/cuda-runtime-api/cuda_runtime_api/group__CUDART__MEMORY.html#_CPPv418cudaHostUnregisterPv
+ */
 #pragma once
 #include <vector>
 #include "core/common.cuh"

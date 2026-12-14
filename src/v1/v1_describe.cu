@@ -1,3 +1,8 @@
+/*
+ * v1_descriptor.cu - V1 stage 3: GPU transalation of CPU describe
+ * Authors: Chí Khải
+ * External sources: None
+ */
 #include "helper/brief_pattern.cuh"
 #include "helper/cuda_utils.cuh"
 #include "core/common.cuh"
