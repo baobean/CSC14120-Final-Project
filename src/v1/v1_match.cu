@@ -1,3 +1,10 @@
+/*
+ * v1_match.cu - V1 stage 4: basic brute-force Hamming matching with A,B descriptors in global memory
+ *               
+ * Authors: Chí Khải
+ * External sources:
+ *  - __popc intrinsic: https://docs.nvidia.com/cuda/cuda-math-api/cuda_math_api/group__CUDA__MATH__INTRINSIC__INT.html#_CPPv46__popcj
+ */
 #include "helper/brief_pattern.cuh"
 #include "helper/cuda_utils.cuh"
 #include "core/common.cuh"

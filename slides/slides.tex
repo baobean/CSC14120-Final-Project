@@ -1,0 +1,649 @@
+% slides.tex - Group 08 final presentation (video), CSC14120 Parallel Programming.
+% Build: make (in slides/) -> slides.pdf. Needs XeLaTeX (fontspec, Latin Modern from TeX Live).
+% Timing numbers come from data/timing_all.csv through tools/make_figdata.py (\val{...} and
+% data/*.dat). Profile numbers (nsys) and match counts are written by hand: the source is
+% given on each slide.
+% Who presents which slide, and what to say: docs/presentation_script.md; recording plan in
+% docs/video_script.md.
+\documentclass[aspectratio=169,10pt]{beamer}
+\usetheme{Madrid}
+\usefonttheme{professionalfonts} % math font set by unicode-math below
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}[circle]
+\setbeamertemplate{enumerate items}[default]
+\setbeamerfont{frametitle}{size=\large}
+% section page at the start of each part (Madrid has none by default)
+\AtBeginSection{\begin{frame}[plain,noframenumbering]\vfill\centering
+  \begin{beamercolorbox}[sep=12pt,center,rounded=true,shadow=true]{title}
+    \usebeamerfont{title}\insertsectionhead\par
+  \end{beamercolorbox}\vfill\end{frame}}
+
+% Fonts: Latin Modern (text: Latin Modern Sans, math: Latin Modern Math, code: LM Mono),
+% the same as the Statistical ML lab slides. fontspec's defaults are Latin Modern already.
+\usepackage{fontspec}
+\usepackage{unicode-math}
+\setmathfont{latinmodern-math.otf}
+
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, calc, decorations.pathreplacing}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+% ---- numbers from the benchmark CSV ----
+\makeatletter
+\input{data/generated.tex}
+\newcommand{\val}[1]{\ifcsname val@#1\endcsname\csname val@#1\endcsname\else
+  \textbf{??#1??}\PackageWarning{slides}{no value for #1}\fi}
+\makeatother
+
+% ---- colors: reference categorical palette (dataviz skill), fixed order ----
+\definecolor{sA}{HTML}{257DE0} % blue
+\definecolor{sB}{HTML}{F47230} % orange
+\definecolor{sC}{HTML}{00B894} % aqua
+\definecolor{sD}{HTML}{F2A600} % yellow
+\definecolor{sE}{HTML}{EE7FAC} % magenta
+\definecolor{sF}{HTML}{008A17} % green
+\definecolor{ink2}{HTML}{666666}
+\colorlet{grid}{black!12}
+
+\newcommand{\src}[1]{\par\vfill{\scriptsize\color{ink2}#1}}
+\newcommand{\hl}[1]{\textbf{\color{sB!85!black}#1}}
+
+\lstset{language=C++, basicstyle=\ttfamily\scriptsize, keywordstyle=\color{sA}\bfseries,
+  commentstyle=\color{ink2}\itshape, columns=fullflexible, keepspaces=true,
+  morekeywords={__global__,__shared__,__constant__,__syncthreads,extern,size_t},
+  frame=none, xleftmargin=0pt, aboveskip=2pt, belowskip=2pt}
+
+\pgfplotsset{
+  slide/.style={axis lines*=left, tick style={draw=none}, axis line style={draw=black!35},
+    tick label style={font=\scriptsize, color=ink2}, label style={font=\scriptsize, color=ink2},
+    legend style={font=\scriptsize, draw=none, fill=none, /tikz/every even column/.append style={column sep=6pt}},
+    every node near coord/.append style={font=\scriptsize, color=black!80}},
+  seg/.style={draw=white, line width=0.8pt},
+}
+
+% Footer (Madrid / infolines): short author | short title | short date + slide number.
+\title[Final Project]{{\normalsize CSC14120 -- Parallel Programming}\\[6pt]{\LARGE\bfseries Final Project}}
+\author[CSC14120 -- Parallel Programming]{Nguyễn Đỗ Bảo (23127026) \quad Đỗ Hoàng Duy Hưng (23127049) \quad Lâm Chí Khải (23127381)}
+\institute[]{Group 08\\[2pt] Faculty of Information Technology\\[2pt] University of Science, VNU-HCM}
+\date[December 2026]{December 2026}
+
+\begin{document}
+\hypersetup{pdftitle={CSC14120 Parallel Programming - Final Project: Panorama Image Stitching on the GPU},
+  pdfauthor={Nguyen Do Bao, Do Hoang Duy Hung, Lam Chi Khai (Group 08)}}
+
+\maketitle
+
+% =====================================================================
+\section{Part 1. Overview}
+% =====================================================================
+
+\begin{frame}{The problem: two photos, one panorama}
+  \begin{columns}[T]
+    \begin{column}{0.47\textwidth}
+      \centering
+      \includegraphics[width=0.49\linewidth]{figures/in_site1_A.jpg}\hfill
+      \includegraphics[width=0.49\linewidth]{figures/in_site1_B.jpg}\\[1pt]
+      {\scriptsize\color{ink2} A \hfill B}\\[4pt]
+      {\Large$\downarrow$}\\[2pt]
+      \includegraphics[width=\linewidth]{figures/pano_site1.jpg}\\
+      {\scriptsize\color{ink2}site1, medium: B warped into A's frame and blended}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \small
+      \begin{itemize}
+        \item Turn the camera in one spot (no parallax), 30--50\,\% overlap
+        \item Find the $3\times3$ homography $H$ that maps B onto A, warp B, blend the overlap
+      \end{itemize}
+      \vspace{4pt}
+      \textbf{Our dataset} (own photos)\\[2pt]
+      \scriptsize
+      \begin{tabular}{@{}ll@{}}
+        \toprule
+        site1 & buildings and rooftops \\
+        site2 & corrugated metal roof, dark sky \\
+        site3 & tree canopy (dense, repetitive) \\
+        challenging & blue sky and moving clouds \\
+        \midrule
+        sizes & 1280$\times$720, 1920$\times$1080, 3840$\times$2160 \\
+        \bottomrule
+      \end{tabular}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Pipeline and where the parallelism is}
+  \centering
+  \begin{tikzpicture}[
+      st/.style={draw=none, rounded corners=3pt, minimum width=2.12cm, minimum height=1.35cm,
+                 align=center, font=\scriptsize, text width=2.0cm},
+      lab/.style={font=\scriptsize, align=center, text width=2.1cm},
+      ar/.style={-{Stealth[length=4pt]}, draw=black!45, line width=0.7pt}]
+    \node[st, fill=sA!18] (s1) {\textbf{1. Preprocess}\\gray,\\$5{\times}5$ Gaussian};
+    \node[st, fill=sA!18, right=0.2cm of s1] (s2) {\textbf{2. Detect}\\Harris, NMS, top 2000};
+    \node[st, fill=sB!20, right=0.2cm of s2] (s3) {\textbf{3. Describe}\\BRIEF, 256 bit};
+    \node[st, fill=sB!20, right=0.2cm of s3] (s4) {\textbf{4. Match}\\Hamming + ratio};
+    \node[st, fill=sC!22, right=0.2cm of s4] (s5) {\textbf{5. Homography}\\RANSAC + refit};
+    \node[st, fill=sA!18, right=0.2cm of s5] (s6) {\textbf{6. Warp + blend}\\bilinear sample,\\linear fade};
+    \foreach \a/\b in {s1/s2, s2/s3, s3/s4, s4/s5, s5/s6} \draw[ar] (\a) -- (\b);
+    \draw[decorate, decoration={brace, amplitude=5pt}, draw=black!50]
+      ([yshift=3pt]s1.north west) -- ([yshift=3pt]s3.north east)
+      node[midway, above=6pt, font=\scriptsize, color=ink2] {run on A, then on B};
+    \node[lab, below=0.15cm of s1] {1 thread / pixel\\\color{ink2}0.9--8.3 M pixels};
+    \node[lab, below=0.15cm of s2] {1 thread / pixel\\\color{ink2}+ sort of the corners};
+    \node[lab, below=0.15cm of s3] {1 thread / keypoint\\\color{ink2}$\le$ 2000};
+    \node[lab, below=0.15cm of s4] {1 thread / keypoint of A\\\color{ink2}all-pairs, \texttt{\_\_popc}};
+    \node[lab, below=0.15cm of s5] {1 thread / iteration\\\color{ink2}1000 hypotheses};
+    \node[lab, below=0.15cm of s6] {1 thread / output pixel\\\color{ink2}gather};
+  \end{tikzpicture}
+
+  \vspace{10pt}
+  \small
+  \begin{tabular}{@{}l@{\quad}l@{\quad}l@{}}
+    \tikz\fill[sA!18] (0,0) rectangle (0.3,0.2); per pixel: lots of work &
+    \tikz\fill[sB!20] (0,0) rectangle (0.3,0.2); per keypoint: little work &
+    \tikz\fill[sC!22] (0,0) rectangle (0.3,0.2); per hypothesis: independent tries
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{Chosen methods and parameters}
+  \small
+  \begin{tabularx}{\textwidth}{@{}l l X@{}}
+    \toprule
+    Stage & Method & Parameters / why \\
+    \midrule
+    1. Preprocess & gray (BT.601), separable Gaussian & $\sigma = 1$, $5\times5$; 10 instead of 25 multiply-adds per pixel \\
+    2. Detect & Sobel + Harris, $3\times3$ NMS, best $K$ & $k = 0.04$, window $5\times5$, $K = 2000$ \\
+    3. Describe & BRIEF in a $31\times31$ patch & 256 pixel pairs, seed 42; photos stay upright and same scale \\
+    4. Match & brute force Hamming + Lowe ratio & ratio $0.8$; drops ambiguous matches \\
+    5. Homography & RANSAC, 4-point DLT, least-squares refit & 1000 iterations, 3 px threshold, seed 42 \\
+    6. Warp + blend & inverse warp, bilinear, linear blend & weight 1 $\rightarrow$ 0 across the overlap \\
+    \bottomrule
+  \end{tabularx}
+
+  \vspace{8pt}
+  Same methods and parameters in every version (\texttt{src/core/common.cuh}), so the timings compare fairly.
+\end{frame}
+
+\begin{frame}{Four versions, one idea each}
+  \small
+  \begin{tabularx}{\textwidth}{@{}l X l@{}}
+    \toprule
+    Version & What it does & Owner \\
+    \midrule
+    V0 Sequential & C++, one CPU thread: the reference for results and speedup & all \\
+    V1 Basic CUDA & every stage on the GPU, simple kernels; inputs copied in and outputs copied out around \emph{each} stage & all (own stages) \\
+    V2 Resident data & V1 kernels; A and B uploaded once, every stage reads the device buffers of the one before, only the panorama comes back; pinned host memory & LCK \\
+    V3 Shared-memory tiles & V2 + tiles with halo for blur, Sobel, Harris (Harris fused into 1 kernel), weights in \texttt{\_\_constant\_\_}; tiled descriptor matching & NDB, LCK \\
+    \bottomrule
+  \end{tabularx}
+
+  \vspace{8pt}
+  Order chosen from measurements: the largest cost of V1 was the copies, so V2 removes them first.
+  \begin{itemize}
+    \item One program, one flag: \texttt{./stitch A.png B.png out.png --version 0|1|2|3 --runs N}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Every GPU version gives V0's panorama, byte for byte}
+  \small
+  \texttt{tools/verify.py} compares each version with V0: keypoint, descriptor, match and inlier counts, the corners of $H$, and the panorama pixels.
+  \begin{itemize}
+    \item V1, V2, V3: \hl{ALL PASS} on 14 pairs $\times$ 3 sizes (T4, 11/12); the final code (13/12): panoramas byte-identical to V0 on all 12 benchmark cases
+  \end{itemize}
+  \vspace{2pt}
+  \textbf{How we made the GPU deterministic}
+  \begin{enumerate}
+    \item \textbf{No FMA.} nvcc fuses \texttt{a*b+c} (one rounding instead of two). \texttt{\_\_fmul\_rn}, \texttt{\_\_fadd\_rn} in V0's order $\Rightarrow$ the same floats for the blur, Harris $R$ and the homography math
+    \item \textbf{Order after atomics.} NMS collects corners with \texttt{atomicAdd} (random order). Key \texttt{(\textasciitilde bits(R) << 32) | (y << 16) | x} + our own bitonic sort $\Rightarrow$ V0's order: score, then $y$, then $x$
+    \item \textbf{Stable compaction.} Stages 3--4 keep valid items with a prefix sum, not atomics
+    \item \textbf{Same random tries.} RANSAC samples made by V0's code (seed 42); a tie goes to the earliest iteration
+  \end{enumerate}
+\end{frame}
+
+% =====================================================================
+\section{Part 2. Live demo}
+% =====================================================================
+
+\begin{frame}[fragile]{Demo on Google Colab (Tesla T4)}
+  \small
+  \begin{enumerate}
+    \item Build: \texttt{make \&\& mkdir -p out} \hfill {\color{ink2}nvcc, one binary for all versions}
+    \item Sequential reference, medium size:
+\begin{lstlisting}
+./stitch dataset/medium/site1_A.png dataset/medium/site1_B.png out/v0.png --version 0
+\end{lstlisting}
+    \item Fastest version, same pair:
+\begin{lstlisting}
+./stitch dataset/medium/site1_A.png dataset/medium/site1_B.png out/v3.png --version 3 --runs 5
+\end{lstlisting}
+      {\color{ink2}same counts and $H$ line as V0; per-stage table, copies H2D / D2H, end-to-end}
+    \item Check against V0: \texttt{python tools/verify.py --version 3 --sizes small} $\rightarrow$ ALL PASS
+    \item Open \texttt{out/v0.png} and \texttt{out/v3.png}: the same panorama
+  \end{enumerate}
+\end{frame}
+
+% =====================================================================
+\section{Part 3. Performance results and analysis}
+% =====================================================================
+
+\begin{frame}{How we measure, and where V0 spends its time}
+  \begin{columns}[T]
+    \begin{column}{0.42\textwidth}
+      \small
+      \begin{itemize}
+        \item GPU: CUDA events around each stage and each copy; V0: \texttt{std::chrono}
+        \item 1 warm-up + \val{runs} timed runs, mean; load / save not timed
+        \item One GPU, one Colab session, all versions
+        \item Values: mean over the \val{npairs} pairs
+      \end{itemize}
+      \vspace{4pt}
+      V0 end-to-end: \hl{\val{e2e-v0-small}} / \hl{\val{e2e-v0-medium}} / \hl{\val{e2e-v0-large}} ms (small / medium / large).
+      The per-pixel stages 1, 2, 6 take \val{vzpix-small}\,\% $\rightarrow$ \val{vzpix-large}\,\% of it; detection alone \val{vzshare-det-small}\,\% $\rightarrow$ \val{vzshare-det-large}\,\%.
+    \end{column}
+    \begin{column}{0.56\textwidth}
+      \centering
+      \begin{tikzpicture}
+        \begin{axis}[slide, xbar stacked, width=\linewidth, height=4.6cm, bar width=12pt,
+            xmin=0, xmax=100, xlabel={share of V0's stage time (\%)},
+            ytick=data, yticklabels from table={data/v0share.dat}{size}, y dir=reverse,
+            enlarge y limits=0.25, xmajorgrids, grid style={grid},
+            legend columns=3, legend style={at={(0.5,1.03)}, anchor=south}]
+          \addplot[seg, fill=sA] table[x=pre, y expr=\coordindex]{data/v0share.dat};
+          \addplot[seg, fill=sB] table[x=det, y expr=\coordindex]{data/v0share.dat};
+          \addplot[seg, fill=sC] table[x=desc, y expr=\coordindex]{data/v0share.dat};
+          \addplot[seg, fill=sD] table[x=match, y expr=\coordindex]{data/v0share.dat};
+          \addplot[seg, fill=sE] table[x=homo, y expr=\coordindex]{data/v0share.dat};
+          \addplot[seg, fill=sF] table[x=warp, y expr=\coordindex]{data/v0share.dat};
+          \legend{1 pre, 2 detect, 3 describe, 4 match, 5 homography, 6 warp}
+        \end{axis}
+      \end{tikzpicture}
+      {\scriptsize\color{ink2}\val{gpu}; Colab CPU for V0}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{V1: $\times$\val{sp-v1-small}--\val{sp-v1-large}, but the copies are the bottleneck}
+  \begin{columns}[T]
+    \begin{column}{0.44\textwidth}
+      \small
+      \begin{itemize}
+        \item V1 end-to-end: \val{e2e-v1-small} / \val{e2e-v1-medium} / \val{e2e-v1-large} ms
+        \item Copies (H2D + D2H) take \hl{\val{copyshare-v1-small} / \val{copyshare-v1-medium} / \val{copyshare-v1-large}\,\%} of it
+        \item Rest = kernels + allocating and freeing buffers
+        \item Each stage uploads its inputs and downloads its outputs. Stage 3 uploads the whole blurred float image for $\le$ 2000 keypoints
+        \item nsys (large, per run): \textbf{232 MB} uploaded, \textbf{121 MB} downloaded
+      \end{itemize}
+      $\Rightarrow$ V2: keep the data on the GPU.
+    \end{column}
+    \begin{column}{0.54\textwidth}
+      \centering
+      \begin{tikzpicture}
+        \begin{axis}[slide, xbar stacked, width=\linewidth, height=4.2cm, bar width=12pt,
+            xmin=0, xlabel={V1 time (ms)},
+            ytick=data, yticklabels from table={data/split_v1.dat}{size}, y dir=reverse,
+            enlarge y limits=0.25, xmajorgrids, grid style={grid},
+            legend columns=3, legend style={at={(0.5,1.03)}, anchor=south}]
+          \addplot[seg, fill=sB] table[x=h2d, y expr=\coordindex]{data/split_v1.dat};
+          \addplot[seg, fill=sD] table[x=d2h, y expr=\coordindex]{data/split_v1.dat};
+          \addplot[seg, fill=sA] table[x=compute, y expr=\coordindex]{data/split_v1.dat};
+          \legend{copies H2D, copies D2H, rest}
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+  \src{Times: CUDA events (CSV). Bytes: \texttt{nsys stats} of V1, site1, large.}
+\end{frame}
+
+\begin{frame}{V2: data stays on the GPU --- $\times$\val{spprev-v2-large} over V1 at large}
+  \begin{columns}[T]
+    \begin{column}{0.44\textwidth}
+      \small
+      \begin{itemize}
+        \item Uploaded per run: \textbf{232 $\rightarrow$ 50 MB} (only A and B); downloaded: \textbf{121 $\rightarrow$ 55 MB} (only the panorama)
+        \item Copies at large: \val{copies-v1-large} $\rightarrow$ \hl{\val{copies-v2-large} ms}, now from pinned memory
+        \item The rest also drops (\val{compute-v1-large} $\rightarrow$ \val{compute-v2-large} ms); part of it: fewer buffers to allocate and free (\texttt{cudaFree} 38 $\rightarrow$ 28 ms per run, nsys)
+        \item End-to-end: \val{e2e-v1-large} $\rightarrow$ \hl{\val{e2e-v2-large} ms}; $\times$\val{spprev-v2-small} at small
+      \end{itemize}
+      New largest stage: \textbf{2. detect}, \val{det-v2-large} of \val{e2e-v2-large} ms.
+    \end{column}
+    \begin{column}{0.54\textwidth}
+      \centering
+      \begin{tikzpicture}
+        \begin{axis}[slide, xbar stacked, width=\linewidth, height=4.2cm, bar width=12pt,
+            xmin=0, xlabel={time at 3840$\times$2160 (ms)},
+            ytick=data, yticklabels from table={data/split_large.dat}{version}, y dir=reverse,
+            enlarge y limits=0.25, xmajorgrids, grid style={grid},
+            legend columns=3, legend style={at={(0.5,1.03)}, anchor=south}]
+          \addplot[seg, fill=sB] table[x=h2d, y expr=\coordindex]{data/split_large.dat};
+          \addplot[seg, fill=sD] table[x=d2h, y expr=\coordindex]{data/split_large.dat};
+          \addplot[seg, fill=sA] table[x=compute, y expr=\coordindex]{data/split_large.dat};
+          \legend{copies H2D, copies D2H, rest}
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+  \src{Times: CUDA events (CSV). Bytes: \texttt{nsys stats}, site1, large, 4 runs.}
+\end{frame}
+
+\begin{frame}{V3: shared-memory tiles --- $\times$\val{spprev-v3-large} over V2 at large}
+  \begin{columns}[T]
+    \begin{column}{0.4\textwidth}
+      \small
+      Stage times at large (ms, CSV)\\[2pt]
+      \begin{tabular}{@{}lrr@{}}
+        \toprule
+        & V2 & V3 \\
+        \midrule
+        1. preprocess & \val{pre-v2-large} & \val{pre-v3-large} \\
+        2. detect & \val{det-v2-large} & \hl{\val{det-v3-large}} \\
+        4. match & \val{match-v2-large} & \val{match-v3-large} \\
+        end-to-end & \val{e2e-v2-large} & \hl{\val{e2e-v3-large}} \\
+        \bottomrule
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.58\textwidth}
+      \small
+      Kernels (nsys, ms per launch, site1, large)\\[2pt]
+      \begin{tabular}{@{}lrr@{}}
+        \toprule
+        & V2 (V1 kernels) & V3 \\
+        \midrule
+        Harris: 4 kernels $\rightarrow$ 1 fused & 2.95 & \hl{1.10} \\
+        Matching & 0.63 & \hl{0.39} \\
+        Blur, row + column & 0.75 & 1.03 \\
+        Sobel & 0.46 & 0.61 \\
+        \midrule
+        \texttt{cudaFree}, per run & 28.1 & \hl{17.0} \\
+        \bottomrule
+      \end{tabular}
+    \end{column}
+  \end{columns}
+  \vspace{6pt}
+  \small
+  \begin{itemize}
+    \item Fused Harris and tiled matching are faster; tiled blur and Sobel are \textbf{not} (L1/L2 already serve the neighbour reads)
+    \item Most of stage 2's gain: Harris needs \textbf{3 full-size buffers instead of 9}, and freeing one 33 MB buffer costs $\approx$ 1 ms on the T4
+  \end{itemize}
+  \src{nsys varies run to run: the unchanged warp kernel measured 14.0 ms (V2) and 15.2 ms (V3).}
+\end{frame}
+
+\begin{frame}{Final comparison: speedup over V0}
+  \begin{columns}[T]
+    \begin{column}{0.56\textwidth}
+      \centering
+      \begin{tikzpicture}
+        \begin{axis}[slide, ybar, width=\linewidth, height=5.4cm, bar width=11pt,
+            symbolic x coords={small,medium,large}, xtick=data,
+            xticklabels={{small\\1280$\times$720},{medium\\1920$\times$1080},{large\\3840$\times$2160}},
+            xticklabel style={align=center},
+            ymin=0, ylabel={speedup over V0 ($\times$)}, ymajorgrids, grid style={grid},
+            enlarge x limits=0.22, nodes near coords={\pgfmathprintnumber[fixed,precision=0]{\pgfplotspointmeta}},
+            legend columns=3, legend style={at={(0.5,1.03)}, anchor=south}]
+          \addplot[draw=none, fill=sA] table[x=size, y=v1]{data/speedup.dat};
+          \addplot[draw=none, fill=sB] table[x=size, y=v2]{data/speedup.dat};
+          \addplot[draw=none, fill=sC] table[x=size, y=v3]{data/speedup.dat};
+          \legend{V1, V2, V3}
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \scriptsize
+      End-to-end (ms) and speedup over the previous version\\[2pt]
+      \begin{tabular}{@{}lrrr@{}}
+        \toprule
+        & small & medium & large \\
+        \midrule
+        V0 & \val{e2e-v0-small} & \val{e2e-v0-medium} & \val{e2e-v0-large} \\
+        V1 & \val{e2e-v1-small} & \val{e2e-v1-medium} & \val{e2e-v1-large} \\
+           & $\times$\val{spprev-v1-small} & $\times$\val{spprev-v1-medium} & $\times$\val{spprev-v1-large} \\
+        V2 & \val{e2e-v2-small} & \val{e2e-v2-medium} & \val{e2e-v2-large} \\
+           & $\times$\val{spprev-v2-small} & $\times$\val{spprev-v2-medium} & $\times$\val{spprev-v2-large} \\
+        V3 & \textbf{\val{e2e-v3-small}} & \textbf{\val{e2e-v3-medium}} & \textbf{\val{e2e-v3-large}} \\
+           & $\times$\val{spprev-v3-small} & $\times$\val{spprev-v3-medium} & $\times$\val{spprev-v3-large} \\
+        \bottomrule
+      \end{tabular}
+
+      \vspace{6pt}
+      \small
+      The speedup grows with the image: per-pixel work grows 9$\times$ from small to large, while the fixed costs (about 370 kernel launches per run, RANSAC, host refit) do not.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Where V3 still spends its time}
+  \begin{columns}[T]
+    \begin{column}{0.56\textwidth}
+      \centering
+      \begin{tikzpicture}
+        \begin{axis}[slide, xbar stacked, width=\linewidth, height=4.6cm, bar width=12pt,
+            xmin=0, xlabel={V3 stage time (ms)},
+            ytick=data, yticklabels from table={data/stages_v3.dat}{size}, y dir=reverse,
+            enlarge y limits=0.25, xmajorgrids, grid style={grid},
+            legend columns=3, legend style={at={(0.5,1.03)}, anchor=south}]
+          \addplot[seg, fill=sA] table[x=pre, y expr=\coordindex]{data/stages_v3.dat};
+          \addplot[seg, fill=sB] table[x=det, y expr=\coordindex]{data/stages_v3.dat};
+          \addplot[seg, fill=sC] table[x=desc, y expr=\coordindex]{data/stages_v3.dat};
+          \addplot[seg, fill=sD] table[x=match, y expr=\coordindex]{data/stages_v3.dat};
+          \addplot[seg, fill=sE] table[x=homo, y expr=\coordindex]{data/stages_v3.dat};
+          \addplot[seg, fill=sF] table[x=warp, y expr=\coordindex]{data/stages_v3.dat};
+          \legend{1 pre, 2 detect, 3 describe, 4 match, 5 homography, 6 warp}
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \small
+      At large (\val{e2e-v3-large} ms end-to-end):
+      \begin{itemize}
+        \item 6. warp \val{warp-v3-large} ms: the slowest kernel (one gather per output pixel, includes the panorama download)
+        \item 2. detect \val{det-v3-large} ms: the sort of all corners, one launch per bitonic step
+        \item \textbf{\texttt{cudaFree}: $\approx$ 17 ms per run}, spread over the stages (nsys)
+        \item Stages 3--5: $\approx$ 2000 threads, the GPU is mostly idle
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Results gallery (V3, 1920$\times$1080)}
+  \centering
+  \begin{minipage}[t]{0.49\textwidth}\centering
+    \includegraphics[width=\linewidth,height=2.75cm,keepaspectratio]{figures/pano_site1.jpg}\\
+    {\scriptsize site1: 447 matches, 400 inliers (89\,\%)}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.49\textwidth}\centering
+    \includegraphics[width=\linewidth,height=2.75cm,keepaspectratio]{figures/pano_site2.jpg}\\
+    {\scriptsize site2: 549 matches, 370 inliers (67\,\%)}
+  \end{minipage}\\[6pt]
+  \begin{minipage}[t]{0.49\textwidth}\centering
+    \includegraphics[width=\linewidth,height=2.75cm,keepaspectratio]{figures/pano_site3.jpg}\\
+    {\scriptsize site3: 243 matches, 212 inliers (87\,\%)}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.49\textwidth}
+    \small
+    \vspace{-2.6cm}
+    \begin{itemize}
+      \item Edges and roof lines continue across the seam; no ghosting
+      \item Black: canvas that neither photo covers (B becomes a trapezoid)
+      \item site3: repetitive leaves $\Rightarrow$ the ratio test drops many matches, but the rest are inliers
+    \end{itemize}
+  \end{minipage}
+  \src{Panoramas from the T4 run, downscaled for the slides. Counts printed by \texttt{./stitch} (the same for V0--V3).}
+\end{frame}
+
+\begin{frame}{Failure case: the challenging pair}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \centering
+      \includegraphics[width=0.49\linewidth]{figures/in_challenging_A.jpg}\hfill
+      \includegraphics[width=0.49\linewidth]{figures/in_challenging_B.jpg}\\[4pt]
+      \includegraphics[width=\linewidth]{figures/pano_challenging.jpg}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \small
+      Inliers / matches\\[2pt]
+      \begin{tabular}{@{}lrr@{}}
+        \toprule
+        & challenging & 3 sites \\
+        \midrule
+        small & 174 / 405 (43\,\%) & 78--92\,\% \\
+        medium & 143 / 386 (37\,\%) & 67--90\,\% \\
+        large & \hl{46 / 309 (15\,\%)} & 59--91\,\% \\
+        \bottomrule
+      \end{tabular}
+      \begin{itemize}
+        \item Almost no corners in the sky: keypoints sit on soft cloud edges whose patches look alike, so wrong matches pass the ratio test
+        \item Clouds move between shots: even right matches do not follow one rigid $H$
+        \item A limit of the method (corners + BRIEF + one homography), not of the GPU code: all versions give this result
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Part 4. Key optimizations and lessons learned}
+% =====================================================================
+
+\begin{frame}[fragile]{V2: resident data + pinned memory}
+  \begin{columns}[T]
+    \begin{column}{0.47\textwidth}
+      \small
+      \textbf{Before (V1)}: every stage = upload inputs, kernels, download outputs.\\[3pt]
+      \textbf{V2}: one table of 6 stage functions on device pointers, run by \texttt{run\_gpu\_resident}:
+      \begin{itemize}
+        \item A and B uploaded once; each stage reads the buffers of the one before
+        \item What still crosses the bus: counts, 1000 RANSAC scores + $H$ ($\approx$ 80 KB) for the best pick and the refit on the host, the panorama
+        \item \texttt{cudaHostRegister} on A, B and the panorama (once, in the warm-up run): the DMA reads them directly, no staging copy
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.51\textwidth}
+\begin{lstlisting}
+// src/gpu/gpu_resident.cu (shortened)
+PinnedMemory::alloc_AB(A, B);  // cudaHostRegister, once
+h2d(d_rgb[0], A.data.data(), npix*3);  // the only
+h2d(d_rgb[1], B.data.data(), npix*3);  // uploads
+for (int i = 0; i < 2; i++)
+  S.preprocess(d_rgb[i], w, h, d_gray, d_blur[i], opt);
+for (int i = 0; i < 2; i++)
+  nkp[i] = S.detect(d_blur[i], w, h, d_kps[i], opt);
+// describe, match, homography: device in, device out
+S.warp(d_rgb[0], d_rgb[1], w, h, canvas, d_out, opt);
+PinnedMemory::alloc_out(out);
+d2h(out.data.data(), d_out, nout);  // the only download
+\end{lstlisting}
+      \small
+      Copies at large: \val{copies-v1-large} $\rightarrow$ \val{copies-v2-large} ms.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{V3: tiles with halo for the stencils}
+  \begin{columns}[T]
+    \begin{column}{0.36\textwidth}
+      \centering
+      \begin{tikzpicture}[x=0.13cm, y=0.13cm]
+        \fill[sB!25] (-2,-2) rectangle (34,10);
+        \fill[sA!30] (0,0) rectangle (32,8);
+        \draw[black!40, step=1] (-2,-2) grid (34,10);
+        \draw[sA, line width=0.8pt] (0,0) rectangle (32,8);
+        \node[font=\scriptsize, below] at (16,-2.3) {32$\times$8 threads, tile + 2-pixel halo};
+      \end{tikzpicture}
+
+      \vspace{6pt}
+      \small
+      \begin{enumerate}
+        \item The block copies tile + halo to shared memory (1 global read each, clamped like V0)
+        \item \texttt{\_\_syncthreads()}
+        \item Every tap is read from shared memory
+      \end{enumerate}
+    \end{column}
+    \begin{column}{0.62\textwidth}
+      \small
+      Global reads per output pixel (counted from the code)\\[2pt]
+      \begin{tabular}{@{}lrr@{}}
+        \toprule
+        Kernel & V1 & V3 \\
+        \midrule
+        Blur, row pass & 5 & 1.1 \\
+        Blur, column pass & 5 & 1.5 \\
+        Sobel & 8 & 1.3 \\
+        Harris (V1: 4 kernels) & 35 + 10 writes & \hl{3.4 + 1 write} \\
+        \bottomrule
+      \end{tabular}
+      \begin{itemize}
+        \item Blur weights in \texttt{\_\_constant\_\_} (one broadcast per warp)
+        \item \textbf{Fused Harris}: products, $5\times5$ window sums and $R$ in one kernel; the 6 temporary full-size images stay in shared memory
+        \item Result: Harris 2.95 $\rightarrow$ 1.10 ms; blur and Sobel did \textbf{not} get faster: the caches already caught the reuse, and the tile adds a barrier and halo loads
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{V3: tiled descriptor matching}
+  \begin{columns}[T]
+    \begin{column}{0.53\textwidth}
+\begin{lstlisting}
+// src/v3/v3_match.cu (simplified)
+// 1 thread per descriptor of A, T threads per block
+extern __shared__ Descriptor shareB[];  // T of B
+for (int t0 = 0; t0 < nB; t0 += blockDim.x) {
+  if (t0 + threadIdx.x < nB)
+    shareB[threadIdx.x] = descB[t0 + threadIdx.x];
+  __syncthreads();
+  for (int i = 0; i < blockDim.x && t0+i < nB; i++) {
+    int d = hamming_distance(A, shareB[i]);  // 8 __popc
+    // keep best and second best, V0's tie rule
+  }
+  __syncthreads();
+}
+// ratio test, then stable compaction (prefix sum)
+\end{lstlisting}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \small
+      \begin{itemize}
+        \item V1: every thread reads all $n_B$ descriptors of B from global memory: $n_A \cdot n_B \cdot 32$ bytes
+        \item V3: a block loads a tile of $T$ descriptors once and all $T$ threads reuse it: \textbf{$T\times$ fewer global reads} ($T = 64$)
+        \item Kernel: 0.63 $\rightarrow$ 0.39 ms; stage 4: \val{match-v2-large} $\rightarrow$ \val{match-v3-large} ms at large
+        \item The right idea for an all-pairs problem, but stage 4 is under 1\,\% of the time: small effect on the total
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Lessons learned and what we would try next}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+      \small
+      \textbf{Lessons}
+      \begin{enumerate}
+        \item \textbf{Measure first.} V1 lost up to half its time to copies; removing them (V2, $\times$\val{spprev-v2-large}) gave more than faster kernels (V3, $\times$\val{spprev-v3-large})
+        \item \textbf{Exact results are possible} on the GPU: no FMA, sort keys after atomics, the same random tries. Then checking is a byte compare
+        \item \textbf{Shared memory is not automatically faster.} Tiled blur and Sobel lost; fusion (fewer kernels and buffers) won
+        \item \textbf{Look outside the kernels.} \texttt{cudaFree} costs $\approx$ 1 ms per 33 MB buffer, $\approx$ 17 of V3's \val{e2e-v3-large} ms at large
+      \end{enumerate}
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \small
+      \textbf{Next}
+      \begin{itemize}
+        \item Reuse device memory: \texttt{cudaMallocAsync} with a memory pool, or allocate once. Estimate: 40 $\rightarrow$ 25--28 ms at large, no kernel change
+        \item CUDA streams: A and B at the same time (stages 1--3)
+        \item Select the top 2000 corners without sorting all of them
+        \item Texture memory for the bilinear samples of the warp
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[plain,noframenumbering]
+  \vfill\centering
+  \begin{beamercolorbox}[sep=12pt,center,rounded=true,shadow=true]{title}
+    \usebeamerfont{title}Thank you for your attention!
+  \end{beamercolorbox}
+  \vfill
+\end{frame}
+
+\end{document}
