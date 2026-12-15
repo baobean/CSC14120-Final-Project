@@ -1,0 +1,16 @@
+*.aux
+*.log
+*.nav
+*.out
+*.snm
+*.toc
+*.vrb
+*.fls
+*.fdb_latexmk
+*.xdv
+
+# The root .gitignore excludes all images, CSVs and PDFs (results stay out of git).
+# The slides need their figures and data to build, and slides.pdf is a deliverable.
+!figures/*.jpg
+!data/timing_all.csv
+!slides.pdf
