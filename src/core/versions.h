@@ -27,6 +27,9 @@ void run_v2(const ImageRGB& A, const ImageRGB& B, ImageRGB& out,
 // V3: V2 + shared-memory tiles for blur / Sobel / Harris and matching (v3/v3_pipeline.cu)
 void run_v3(const ImageRGB& A, const ImageRGB& B, ImageRGB& out,
             StageTimes& t, const PipelineOptions& opt);
+// V4: V3 + device memory pool, no cudaMalloc / cudaFree per run (v4/v4_pipeline.cu)
+void run_v4(const ImageRGB& A, const ImageRGB& B, ImageRGB& out,
+            StageTimes& t, const PipelineOptions& opt);
 
 struct VersionEntry {
     int id;
@@ -39,6 +42,7 @@ static const VersionEntry VERSIONS[] = {
     {1, "V1 basic CUDA", run_v1},
     {2, "V2 resident data + pinned", run_v2},
     {3, "V3 shared-memory tiles", run_v3},
+    {4, "V4 memory pool", run_v4},
 };
 static const int NUM_VERSIONS = sizeof(VERSIONS) / sizeof(VERSIONS[0]);
 

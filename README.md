@@ -11,6 +11,7 @@ grayscale + blur → Harris corners → BRIEF descriptors → Hamming matching �
 | V1 | basic CUDA: every stage on the GPU, simple kernels, inputs/outputs copied around each stage | all (own stages) |
 | V2 | V1 kernels, data stays on the GPU between stages + pinned host memory | LCK |
 | V3 | V2 + shared-memory tiles: with halo for blur / Sobel / Harris (blur weights in constant memory), and tiles of descriptors for matching | NDB (stencils), LCK (matching) |
+| V4 | V3 + a device memory pool: `cudaMallocAsync` / `cudaFreeAsync` with a pool that keeps freed memory, so a run does not pay `cudaMalloc` / `cudaFree` (same kernels as V3) | DHDH |
 
 Report: `Group08_Final.ipynb` (and its PDF export). Work plan: `EMERGENCY_PLAN.md`.
 
@@ -69,7 +70,7 @@ python tools/verify.py --version 1                      # all pairs, all sizes
 python tools/verify.py --version 2 --sizes small        # quick check
 
 # timing of every version, pair and size in one CSV (LCK)
-python tools/run_benchmark.py --stitch ./stitch --dataset dataset --out results/timing_all.csv --versions 0 1 2 3
+python tools/run_benchmark.py --stitch ./stitch --dataset dataset --out results/timing_all.csv --versions 0 1 2 3 4
 
 # profiling summaries as text (Nsight Systems / Nsight Compute) into results/profile/
 bash tools/profile.sh nsys 1                            # V1: copies vs kernels
@@ -125,11 +126,12 @@ Layout: `dataset/<small|medium|large>/<pair>_A.png` and `<pair>_B.png`, sizes 12
 | `src/main.cu` | command line, image loading, timing harness (1 warm-up + N runs), report | NDB |
 | `src/core/` | shared types and parameters (`common.cuh`), version table (`versions.h`), stb | NDB |
 | `src/helper/` | CUDA helpers and timers (`cuda_utils.cuh`), image I/O, BRIEF pattern (LCK), RANSAC samples, debug drawing | NDB, LCK, DHDH |
-| `src/gpu/` | the stage interface of all GPU versions (`gpu_stages.cuh`), round-trip pipeline (V1), warp canvas (NDB); resident pipeline of V2-V3 (`gpu_resident.cu`, LCK) | NDB, LCK |
+| `src/gpu/` | the stage interface of all GPU versions (`gpu_stages.cuh`), round-trip pipeline (V1), warp canvas (NDB); resident pipeline of V2-V4 (`gpu_resident.cu`, LCK) | NDB, LCK |
 | `src/v0/` | V0: one file per stage + `v0_pipeline.cu` | NDB (1-2), LCK (3-4), DHDH (5-6) |
 | `src/v1/` | V1 kernels: `v1_preprocess`, `v1_detect` (NDB), `v1_describe`, `v1_match` (LCK), `v1_homography`, `v1_warp` (DHDH) | all |
 | `src/v2/` | V2 table (V1 kernels on the resident pipeline); `v2_describe.cu` is an experiment, not in the chain | LCK |
 | `src/v3/` | V3 tiled blur / Sobel / Harris (NDB), tiled matching `v3_match.cu` (LCK) | NDB, LCK |
+| `src/v4/` | V4: memory pool on V3's stages (`v4_pipeline.cu`; the switch is in `dalloc` / `dfree`, `helper/cuda_utils.cuh`) | DHDH |
 | `tools/` | `verify.py`, `profile.sh` (DHDH), `run_benchmark.py` (LCK) | LCK, DHDH |
 | `tests/` | unit tests of V0 stages 4-6 (`make test`) | NDB |
 | `script/resize/` | dataset tool: crop to 16:9, resize to the 3 sizes | LCK |

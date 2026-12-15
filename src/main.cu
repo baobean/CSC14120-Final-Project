@@ -122,7 +122,7 @@ void set_default_dim(int ver, dim3& desc_bs, dim3& match_bs){
         }
         return;
     }
-    if (ver == 3){
+    if (ver == 3 || ver == 4){
         if (dim3_cmp(desc_bs, default_dim) == 0){
             desc_bs = {64, 1, 1};
         }

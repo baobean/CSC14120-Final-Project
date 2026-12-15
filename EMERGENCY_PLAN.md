@@ -33,7 +33,7 @@ This plan replaces sections 3 and 5 of `stage2_final_plan.md`. The methods (sect
 | V2: resident data + pinned | LCK | **Done** (merged 14/12, 0caa52d): `cudaHostRegister` on A, B and the panorama (`src/gpu/pinned_mem.cuh`) |
 | V3: tiled stencils | NDB | **Done**: tiles + halo, `__constant__` weights, fused Harris (CPU emulator: same result as V0) |
 | V3: tiled match | LCK | **Done** (merged 14/12): B descriptors tiled in shared memory, no STUB left in `src/` |
-| V4 | - | **Not done.** The next bottleneck (`cudaFree`, section 10 D6) goes to notebook section 9, "What we would try next" |
+| V4 | DHDH | **Code written 16/12** (after the freeze, agreed with the group): V3's stages + a device memory pool (`cudaMallocAsync` / `cudaFreeAsync`, release threshold max) behind a switch in `dalloc` / `dfree`; V0-V3 unchanged. Builds with nvcc 12.6; not run on a GPU yet. Notebook 6.3 a-d written, e after the run. If verify fails or there is no time: remove 4 from `VERSIONS` and 6.3, the submission stays at V3 |
 | Block-size benchmark | DHDH | **Cell written** (notebook section 7): `--describe-bs` / `--match-bs` 32-512 for V2 and V3, site1, medium + large; checks that matches and inliers do not change. Numbers come from the final Colab run; default stays 64 |
 | Timing, verify, profile, benchmark tools | NDB, DHDH, LCK | Done. Final benchmark + nsys + ncu on the T4 done by LCK (13/12), in `profile/` (not in git) |
 | Notebook | all | NDB's parts written (sections 2, 3, 5 stages 1-2, 6.2 stencils, 9, 10); 32 TODOs left for all three |
