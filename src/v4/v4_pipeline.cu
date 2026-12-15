@@ -34,7 +34,12 @@ void run_v4(const ImageRGB& A, const ImageRGB& B, ImageRGB& out, StageTimes& t,
             const PipelineOptions& opt) {
     static bool pool_ready = (setup_mem_pool(), true);
     (void)pool_ready;
+    static const GpuStages V4_STAGES = [] {  // V3's stages, printed as "V4"
+        GpuStages s = V3_STAGES;
+        s.tag = "V4";
+        return s;
+    }();
     use_mem_pool() = true;
-    run_gpu_resident(V3_STAGES, A, B, out, t, opt);  // from V3
+    run_gpu_resident(V4_STAGES, A, B, out, t, opt);  // from V3
     use_mem_pool() = false;
 }
