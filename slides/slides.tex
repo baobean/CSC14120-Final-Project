@@ -1,17 +1,28 @@
 % slides.tex - Group 08 final presentation (video), CSC14120 Parallel Programming.
-% Build: make (in slides/) -> slides.pdf. Needs XeLaTeX (fontspec, Fira fonts from TeX Live).
+% Build: make (in slides/) -> slides.pdf. Needs XeLaTeX (fontspec, Latin Modern from TeX Live).
 % Timing numbers come from data/timing_all.csv through tools/make_figdata.py (\val{...} and
 % data/*.dat). Profile numbers (nsys) and match counts are written by hand: the source is
 % given on each slide.
-% The speaker of each slide is in the top right corner (NDB, DHDH, LCK); video plan in
+% Who presents which slide, and what to say: docs/presentation_script.md; recording plan in
 % docs/video_script.md.
 \documentclass[aspectratio=169,10pt]{beamer}
-\usetheme[progressbar=frametitle,numbering=fraction,block=fill]{metropolis}
+\usetheme{Madrid}
+\usefonttheme{professionalfonts} % math font set by unicode-math below
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}[circle]
+\setbeamertemplate{enumerate items}[default]
+\setbeamerfont{frametitle}{size=\large}
+% section page at the start of each part (Madrid has none by default)
+\AtBeginSection{\begin{frame}[plain,noframenumbering]\vfill\centering
+  \begin{beamercolorbox}[sep=12pt,center,rounded=true,shadow=true]{title}
+    \usebeamerfont{title}\insertsectionhead\par
+  \end{beamercolorbox}\vfill\end{frame}}
 
+% Fonts: Latin Modern (text: Latin Modern Sans, math: Latin Modern Math, code: LM Mono),
+% the same as the Statistical ML lab slides. fontspec's defaults are Latin Modern already.
 \usepackage{fontspec}
-\setsansfont{FiraSans}[Extension=.otf, UprightFont=*-Book, ItalicFont=*-BookItalic,
-  BoldFont=*-SemiBold, BoldItalicFont=*-SemiBoldItalic]
-\setmonofont{FiraMono}[Extension=.otf, UprightFont=*-Regular, BoldFont=*-Bold, Scale=0.88]
+\usepackage{unicode-math}
+\setmathfont{latinmodern-math.otf}
 
 \usepackage{booktabs}
 \usepackage{tabularx}
@@ -38,10 +49,8 @@
 \definecolor{ink2}{HTML}{666666}
 \colorlet{grid}{black!12}
 
-% speaker tag in the frame title
-\newcommand{\spk}[1]{\hfill{\footnotesize\mdseries\color{white!72!black}#1}}
 \newcommand{\src}[1]{\par\vfill{\scriptsize\color{ink2}#1}}
-\newcommand{\hl}[1]{\textbf{\color{mLightBrown}#1}}
+\newcommand{\hl}[1]{\textbf{\color{sB!85!black}#1}}
 
 \lstset{language=C++, basicstyle=\ttfamily\scriptsize, keywordstyle=\color{sA}\bfseries,
   commentstyle=\color{ink2}\itshape, columns=fullflexible, keepspaces=true,
@@ -56,21 +65,23 @@
   seg/.style={draw=white, line width=0.8pt},
 }
 
-\title{Panorama Image Stitching on the GPU}
-\subtitle{CSC14120 Parallel Programming --- Final Project, Group 08}
-\author{Nguyễn Đỗ Bảo (23127026) \quad Đỗ Hoàng Duy Hưng (23127049) \quad Lâm Chí Khải (23127381)}
-\institute{University of Science, VNU-HCM --- Faculty of Information Technology}
-\date{December 2026}
+% Footer (Madrid / infolines): short author | short title | short date + slide number.
+\title[Final Project]{{\normalsize CSC14120 -- Parallel Programming}\\[6pt]{\LARGE\bfseries Final Project}}
+\author[CSC14120 -- Parallel Programming]{Nguyễn Đỗ Bảo (23127026) \quad Đỗ Hoàng Duy Hưng (23127049) \quad Lâm Chí Khải (23127381)}
+\institute[]{Group 08\\[2pt] Faculty of Information Technology\\[2pt] University of Science, VNU-HCM}
+\date[December 2026]{December 2026}
 
 \begin{document}
+\hypersetup{pdftitle={CSC14120 Parallel Programming - Final Project: Panorama Image Stitching on the GPU},
+  pdfauthor={Nguyen Do Bao, Do Hoang Duy Hung, Lam Chi Khai (Group 08)}}
 
 \maketitle
 
 % =====================================================================
-\section{Part 1. Overview --- Nguyễn Đỗ Bảo}
+\section{Part 1. Overview}
 % =====================================================================
 
-\begin{frame}{The problem: two photos, one panorama \spk{NDB}}
+\begin{frame}{The problem: two photos, one panorama}
   \begin{columns}[T]
     \begin{column}{0.47\textwidth}
       \centering
@@ -104,19 +115,19 @@
   \end{columns}
 \end{frame}
 
-\begin{frame}{Pipeline and where the parallelism is \spk{NDB}}
+\begin{frame}{Pipeline and where the parallelism is}
   \centering
   \begin{tikzpicture}[
-      st/.style={draw=none, rounded corners=3pt, minimum width=2.0cm, minimum height=1.35cm,
-                 align=center, font=\scriptsize, text width=1.85cm},
+      st/.style={draw=none, rounded corners=3pt, minimum width=2.12cm, minimum height=1.35cm,
+                 align=center, font=\scriptsize, text width=2.0cm},
       lab/.style={font=\scriptsize, align=center, text width=2.1cm},
       ar/.style={-{Stealth[length=4pt]}, draw=black!45, line width=0.7pt}]
-    \node[st, fill=sA!18] (s1) {\textbf{1. Preprocess}\\gray + $5{\times}5$ Gauss};
-    \node[st, fill=sA!18, right=0.28cm of s1] (s2) {\textbf{2. Detect}\\Harris, NMS, top 2000};
-    \node[st, fill=sB!20, right=0.28cm of s2] (s3) {\textbf{3. Describe}\\BRIEF, 256 bit};
-    \node[st, fill=sB!20, right=0.28cm of s3] (s4) {\textbf{4. Match}\\Hamming + ratio};
-    \node[st, fill=sC!22, right=0.28cm of s4] (s5) {\textbf{5. Homography}\\RANSAC + refit};
-    \node[st, fill=sA!18, right=0.28cm of s5] (s6) {\textbf{6. Warp + blend}\\bilinear, linear fade};
+    \node[st, fill=sA!18] (s1) {\textbf{1. Preprocess}\\gray,\\$5{\times}5$ Gaussian};
+    \node[st, fill=sA!18, right=0.2cm of s1] (s2) {\textbf{2. Detect}\\Harris, NMS, top 2000};
+    \node[st, fill=sB!20, right=0.2cm of s2] (s3) {\textbf{3. Describe}\\BRIEF, 256 bit};
+    \node[st, fill=sB!20, right=0.2cm of s3] (s4) {\textbf{4. Match}\\Hamming + ratio};
+    \node[st, fill=sC!22, right=0.2cm of s4] (s5) {\textbf{5. Homography}\\RANSAC + refit};
+    \node[st, fill=sA!18, right=0.2cm of s5] (s6) {\textbf{6. Warp + blend}\\bilinear sample,\\linear fade};
     \foreach \a/\b in {s1/s2, s2/s3, s3/s4, s4/s5, s5/s6} \draw[ar] (\a) -- (\b);
     \draw[decorate, decoration={brace, amplitude=5pt}, draw=black!50]
       ([yshift=3pt]s1.north west) -- ([yshift=3pt]s3.north east)
@@ -138,7 +149,7 @@
   \end{tabular}
 \end{frame}
 
-\begin{frame}{Chosen methods and parameters \spk{NDB}}
+\begin{frame}{Chosen methods and parameters}
   \small
   \begin{tabularx}{\textwidth}{@{}l l X@{}}
     \toprule
@@ -157,7 +168,7 @@
   Same methods and parameters in every version (\texttt{src/core/common.cuh}), so the timings compare fairly.
 \end{frame}
 
-\begin{frame}{Four versions, one idea each \spk{NDB}}
+\begin{frame}{Four versions, one idea each}
   \small
   \begin{tabularx}{\textwidth}{@{}l X l@{}}
     \toprule
@@ -177,7 +188,7 @@
   \end{itemize}
 \end{frame}
 
-\begin{frame}{Every GPU version gives V0's panorama, byte for byte \spk{NDB}}
+\begin{frame}{Every GPU version gives V0's panorama, byte for byte}
   \small
   \texttt{tools/verify.py} compares each version with V0: keypoint, descriptor, match and inlier counts, the corners of $H$, and the panorama pixels.
   \begin{itemize}
@@ -194,10 +205,10 @@
 \end{frame}
 
 % =====================================================================
-\section{Part 2. Live demo --- Đỗ Hoàng Duy Hưng}
+\section{Part 2. Live demo}
 % =====================================================================
 
-\begin{frame}[fragile]{Demo on Google Colab (Tesla T4) \spk{DHDH}}
+\begin{frame}[fragile]{Demo on Google Colab (Tesla T4)}
   \small
   \begin{enumerate}
     \item Build: \texttt{make \&\& mkdir -p out} \hfill {\color{ink2}nvcc, one binary for all versions}
@@ -216,10 +227,10 @@
 \end{frame}
 
 % =====================================================================
-\section{Part 3. Performance results and analysis --- Lâm Chí Khải}
+\section{Part 3. Performance results and analysis}
 % =====================================================================
 
-\begin{frame}{How we measure, and where V0 spends its time \spk{LCK}}
+\begin{frame}{How we measure, and where V0 spends its time}
   \begin{columns}[T]
     \begin{column}{0.42\textwidth}
       \small
@@ -255,7 +266,7 @@
   \end{columns}
 \end{frame}
 
-\begin{frame}{V1: $\times$\val{sp-v1-small}--\val{sp-v1-large}, but the copies are the bottleneck \spk{LCK}}
+\begin{frame}{V1: $\times$\val{sp-v1-small}--\val{sp-v1-large}, but the copies are the bottleneck}
   \begin{columns}[T]
     \begin{column}{0.44\textwidth}
       \small
@@ -287,7 +298,7 @@
   \src{Times: CUDA events (CSV). Bytes: \texttt{nsys stats} of V1, site1, large.}
 \end{frame}
 
-\begin{frame}{V2: data stays on the GPU --- $\times$\val{spprev-v2-large} over V1 at large \spk{LCK}}
+\begin{frame}{V2: data stays on the GPU --- $\times$\val{spprev-v2-large} over V1 at large}
   \begin{columns}[T]
     \begin{column}{0.44\textwidth}
       \small
@@ -318,7 +329,7 @@
   \src{Times: CUDA events (CSV). Bytes: \texttt{nsys stats}, site1, large, 4 runs.}
 \end{frame}
 
-\begin{frame}{V3: shared-memory tiles --- $\times$\val{spprev-v3-large} over V2 at large \spk{LCK}}
+\begin{frame}{V3: shared-memory tiles --- $\times$\val{spprev-v3-large} over V2 at large}
   \begin{columns}[T]
     \begin{column}{0.4\textwidth}
       \small
@@ -360,7 +371,7 @@
   \src{nsys varies run to run: the unchanged warp kernel measured 14.0 ms (V2) and 15.2 ms (V3).}
 \end{frame}
 
-\begin{frame}{Final comparison: speedup over V0 \spk{LCK}}
+\begin{frame}{Final comparison: speedup over V0}
   \begin{columns}[T]
     \begin{column}{0.56\textwidth}
       \centering
@@ -403,7 +414,7 @@
   \end{columns}
 \end{frame}
 
-\begin{frame}{Where V3 still spends its time \spk{LCK}}
+\begin{frame}{Where V3 still spends its time}
   \begin{columns}[T]
     \begin{column}{0.56\textwidth}
       \centering
@@ -436,7 +447,7 @@
   \end{columns}
 \end{frame}
 
-\begin{frame}{Results gallery (V3, 1920$\times$1080) \spk{LCK}}
+\begin{frame}{Results gallery (V3, 1920$\times$1080)}
   \centering
   \begin{minipage}[t]{0.49\textwidth}\centering
     \includegraphics[width=\linewidth,height=2.75cm,keepaspectratio]{figures/pano_site1.jpg}\\
@@ -462,7 +473,7 @@
   \src{Panoramas from the T4 run, downscaled for the slides. Counts printed by \texttt{./stitch} (the same for V0--V3).}
 \end{frame}
 
-\begin{frame}{Failure case: the challenging pair \spk{LCK}}
+\begin{frame}{Failure case: the challenging pair}
   \begin{columns}[T]
     \begin{column}{0.5\textwidth}
       \centering
@@ -492,10 +503,10 @@
 \end{frame}
 
 % =====================================================================
-\section{Part 4. Key optimizations and lessons learned --- all three}
+\section{Part 4. Key optimizations and lessons learned}
 % =====================================================================
 
-\begin{frame}[fragile]{V2: resident data + pinned memory \spk{LCK}}
+\begin{frame}[fragile]{V2: resident data + pinned memory}
   \begin{columns}[T]
     \begin{column}{0.47\textwidth}
       \small
@@ -528,7 +539,7 @@ d2h(out.data.data(), d_out, nout);  // the only download
   \end{columns}
 \end{frame}
 
-\begin{frame}{V3: tiles with halo for the stencils \spk{NDB}}
+\begin{frame}{V3: tiles with halo for the stencils}
   \begin{columns}[T]
     \begin{column}{0.36\textwidth}
       \centering
@@ -570,7 +581,7 @@ d2h(out.data.data(), d_out, nout);  // the only download
   \end{columns}
 \end{frame}
 
-\begin{frame}[fragile]{V3: tiled descriptor matching \spk{LCK}}
+\begin{frame}[fragile]{V3: tiled descriptor matching}
   \begin{columns}[T]
     \begin{column}{0.53\textwidth}
 \begin{lstlisting}
@@ -602,7 +613,7 @@ for (int t0 = 0; t0 < nB; t0 += blockDim.x) {
   \end{columns}
 \end{frame}
 
-\begin{frame}{Lessons learned and what we would try next \spk{DHDH}}
+\begin{frame}{Lessons learned and what we would try next}
   \begin{columns}[T]
     \begin{column}{0.55\textwidth}
       \small
@@ -627,10 +638,12 @@ for (int t0 = 0; t0 < nB; t0 += blockDim.x) {
   \end{columns}
 \end{frame}
 
-\begin{frame}[standout]
-  Thank you!\\[10pt]
-  {\normalsize V0 $\rightarrow$ V3: $\times$\val{sp-v3-small} / $\times$\val{sp-v3-medium} / $\times$\val{sp-v3-large}, the same panorama as V0\\[4pt]
-  Code, notebook and README: \texttt{Group08\_Final.zip}}
+\begin{frame}[plain,noframenumbering]
+  \vfill\centering
+  \begin{beamercolorbox}[sep=12pt,center,rounded=true,shadow=true]{title}
+    \usebeamerfont{title}Thank you for your attention!
+  \end{beamercolorbox}
+  \vfill
 \end{frame}
 
 \end{document}
