@@ -27,7 +27,7 @@ if [ "$mode" = nsys ]; then
   nsys profile --force-overwrite true -o "$out" --stats=false \
     ./stitch dataset/$size/${pair}_A.png dataset/$size/${pair}_B.png /tmp/p.png --version $ver --runs 1 > /dev/null
   # GPU kernel time per kernel + memcpy time and size: the two tables the notebook needs.
-  nsys stats --force-export=true --force-export=true --report cuda_gpu_kern_sum --report cuda_gpu_mem_time_sum --report cuda_gpu_mem_size_sum \
+  nsys stats --force-export=true --report cuda_gpu_kern_sum --report cuda_gpu_mem_time_sum --report cuda_gpu_mem_size_sum \
     --format table "$out.nsys-rep" | tee "$out.txt"
 elif [ "$mode" = ncu ]; then
   kernel=${3:?kernel name regex}; pair=${4:-site1}; size=${5:-medium}

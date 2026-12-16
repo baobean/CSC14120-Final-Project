@@ -51,14 +51,28 @@ inline int div_up(int n, int block) { return (n + block - 1) / block; }
 // ---------------------------------------------------------------------------
 // Device memory
 // ---------------------------------------------------------------------------
+// V4 (DHDH): while this is on, dalloc/dfree use the stream-ordered allocator on stream 0.
+// run_v4 sets up a memory pool that keeps freed memory, so dfree gives the buffer back to
+// the pool and the next dalloc of that size takes it again, without cudaFree/cudaMalloc
+// (cudaFree of a 33 MB buffer costs ~1 ms on a T4). Stream 0 orders the free after the
+// kernels that still use the buffer, as cudaFree does.
+inline bool& use_mem_pool() {
+    static bool on = false;
+    return on;
+}
+
 template <typename T>
 inline T* dalloc(size_t n) {
     T* p = nullptr;
-    if (n > 0) CHECK(cudaMalloc(&p, n * sizeof(T)));
+    if (n == 0) return p;
+    if (use_mem_pool()) CHECK(cudaMallocAsync((void**)&p, n * sizeof(T), 0));
+    else CHECK(cudaMalloc(&p, n * sizeof(T)));
     return p;
 }
 inline void dfree(void* p) {
-    if (p) CHECK(cudaFree(p));
+    if (!p) return;
+    if (use_mem_pool()) CHECK(cudaFreeAsync(p, 0));
+    else CHECK(cudaFree(p));
 }
 
 // ---------------------------------------------------------------------------
