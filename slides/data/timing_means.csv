@@ -1,0 +1,21 @@
+# Means of the final T4 run (16/12/2026, Group08_Final.ipynb section "Full benchmark": 1 warm-up + 5 timed runs,
+# mean over the 4 pairs site1, site2, site3, challenging). Copied from the notebook's printed tables
+# (V0: section 4, 1 decimal; V1-V4: sections 5.3, 6.1-6.3 and 7, 2 decimals), because that run's
+# results/timing_all.csv stayed on Colab. copies = h2d + d2h; compute = sum of the 6 stages - copies (ms).
+# gpu: Tesla T4 (compute 7.5, 14.6 GB); runs: 5; pairs: 4
+version,size,pre,det,desc,match,homo,warp,e2e_avg,copies,compute
+0,small,43.6,173.2,11.7,59.4,5.0,50.6,343.68,0,0
+0,medium,106.5,420.2,13.1,71.1,5.8,124.0,741.54,0,0
+0,large,405.4,1646.0,13.7,63.4,5.9,477.5,2615.58,0,0
+1,small,8.81,9.50,3.35,0.90,2.03,4.61,29.62,9.51,19.69
+1,medium,19.09,16.74,6.01,0.95,2.30,9.62,55.68,20.57,34.15
+1,large,68.17,47.39,18.49,0.77,1.66,31.46,171.32,78.80,89.14
+2,small,1.38,6.49,0.50,0.58,1.65,2.02,14.35,1.53,11.09
+2,medium,2.35,10.10,0.52,0.56,1.70,3.92,21.58,2.77,16.37
+2,large,7.98,29.93,0.66,0.68,1.66,13.41,60.79,9.47,44.85
+3,small,1.35,3.03,0.52,0.46,1.74,2.06,10.88,1.43,7.73
+3,medium,2.34,4.95,0.55,0.46,1.89,4.27,17.30,2.57,11.89
+3,large,8.07,12.68,0.65,0.42,1.80,13.99,44.36,9.32,28.29
+4,small,1.03,1.41,0.47,0.45,1.72,1.85,7.02,1.43,5.51
+4,medium,2.17,2.37,0.51,0.47,2.03,4.19,11.83,2.83,8.91
+4,large,7.55,7.15,0.59,0.45,1.94,15.49,33.26,8.99,24.17
