@@ -20,7 +20,7 @@ Report: `Group08_Final.ipynb` (and its PDF export). Work plan: `EMERGENCY_PLAN.m
 
 Google Colab with a GPU runtime (Runtime → Change runtime type → GPU). `nvcc` and the Nsight tools are already installed there.
 
-- CUDA version: TODO(NDB, 12/12): the `release` line of `nvcc --version` from the final benchmark session (midterm session: CUDA 13.0).
+- CUDA version: **CUDA 13.0** (toolkit 13.0.3, NVIDIA driver 580.82.07): Colab's image in the session of the final benchmark (13/12/2026). `nvcc --version` shows the version of your session.
 - C++17, no external libraries (images via stb, included in `src/core/`).
 - Python 3 packages for `tools/` and the notebook: `numpy`, `Pillow`, `pandas`, `matplotlib` (all preinstalled on Colab).
 
@@ -110,7 +110,7 @@ Output written to <output_image> (WxH)
 
 ## Hardware
 
-TODO(NDB, 12/12): the `GPU:` line of the final benchmark session (midterm session: Tesla T4, 15 GB). Tested on Colab's Tesla T4 (compute 7.5) only. V0 runs on the Colab CPU, single thread.
+`GPU: Tesla T4 (compute 7.5, 14.6 GB)`: the `GPU:` line of the final benchmark session (Colab, 13/12/2026). Tested on Colab's Tesla T4 only. V0 runs on the Colab CPU, single thread.
 
 ## Dataset
 
